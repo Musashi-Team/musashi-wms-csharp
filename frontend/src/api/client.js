@@ -1,6 +1,22 @@
 import axios from 'axios';
 
-const API = import.meta.env.VITE_API_URL || '/api';
+const DEFAULT_API = import.meta.env.VITE_API_URL || '/api';
+const API_KEY = 'wms_api_url';
+
+export const getDefaultApiUrl = () => DEFAULT_API;
+export const getApiUrl = () => localStorage.getItem(API_KEY) || DEFAULT_API;
+export const setApiUrl = (url) => {
+  const clean = (url || '').trim().replace(/\/+$/, '');
+  if (clean) {
+    localStorage.setItem(API_KEY, clean);
+    api.defaults.baseURL = clean;
+  } else {
+    localStorage.removeItem(API_KEY);
+    api.defaults.baseURL = DEFAULT_API;
+  }
+  return api.defaults.baseURL;
+};
+export const resetApiUrl = () => setApiUrl('');
 
 // Keamanan token:
 // - access token disimpan di MEMORI saja (hilang saat tab ditutup, tidak bisa dibaca script lain dari storage)
@@ -19,7 +35,7 @@ export const clearAuth = () => {
   setRefresh(null);
 };
 
-const api = axios.create({ baseURL: API });
+const api = axios.create({ baseURL: getApiUrl() });
 
 api.interceptors.request.use((cfg) => {
   if (accessToken) cfg.headers.Authorization = `Bearer ${accessToken}`;
@@ -32,7 +48,7 @@ export function refreshAccess() {
   if (!refresh) return Promise.reject(new Error('no refresh token'));
   if (!refreshing) {
     refreshing = axios
-      .post(`${API}/auth/refresh/`, { refresh })
+      .post(`${api.defaults.baseURL}/auth/refresh/`, { refresh })
       .then((r) => {
         accessToken = r.data.access;
         if (r.data.refresh) setRefresh(r.data.refresh);

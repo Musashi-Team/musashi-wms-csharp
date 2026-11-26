@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import api, { errMsg, fieldErrors, notifyChange } from '../api/client';
+import ApiConfigPanel from '../components/ApiConfigPanel';
 import { ConfirmDialog, DataTable, FormInput, FormSelect, Modal, Pagination, SearchInput } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
@@ -315,13 +316,14 @@ export default function Settings() {
     { id: 'profile', label: 'Profile' },
     ...(can(user, 'users') ? [{ id: 'users', label: 'Users & roles' }] : []),
     ...(can(user, 'warehouses') ? [{ id: 'warehouses', label: 'Warehouses' }] : []),
+    { id: 'api', label: 'Koneksi API' },
   ];
   const [tab, setTab] = useState('profile');
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-ink-soft">Profil, manajemen user & role, serta warehouse.</p>
+        <p className="mt-1 text-sm text-ink-soft">Profil, manajemen user & role, warehouse, serta link API.</p>
       </div>
       <section className="card">
         <div className="flex gap-1 border-b border-ink-line px-4 pt-3">
@@ -332,6 +334,7 @@ export default function Settings() {
         {tab === 'profile' && <Profile />}
         {tab === 'users' && <Users />}
         {tab === 'warehouses' && <Warehouses />}
+        {tab === 'api' && <ApiConfigPanel />}
       </section>
     </div>
   );

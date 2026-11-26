@@ -158,10 +158,10 @@ export default function Navbar({ onMenu }) {
       <h2 className="text-sm font-semibold">{TITLES[pathname] || 'MUSASHI'}</h2>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-4">
-        <span className="hidden items-center gap-1.5 rounded-full bg-page px-3 py-1 text-xs font-medium text-ink-soft sm:inline-flex">
+        {/* <span className="hidden items-center gap-1.5 rounded-full bg-page px-3 py-1 text-xs font-medium text-ink-soft sm:inline-flex">
           <span className={`h-2 w-2 rounded-full ${online ? 'bg-green-500' : 'bg-brand-500'}`} />
           {online ? 'System online' : 'Offline'}
-        </span>
+        </span> */}
         <form onSubmit={submit} className="relative hidden md:block">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
           <input className="input w-64 bg-page pl-9" placeholder="Search assets, work orders..." value={q} onChange={(e) => setQ(e.target.value)} />
