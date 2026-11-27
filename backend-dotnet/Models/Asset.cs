@@ -53,6 +53,7 @@ public class Asset
 
     public string Description { get; set; } = string.Empty;
     public string? Photo { get; set; }
+    public string? RawJson { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

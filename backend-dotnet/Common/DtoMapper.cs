@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MusashiWms.Api.Dtos;
 using MusashiWms.Api.Models;
 
@@ -85,6 +86,64 @@ public static class DtoMapper
         CreatedAt = a.CreatedAt,
         UpdatedAt = a.UpdatedAt
     };
+
+    public static Dictionary<string, object?> ToDynamicAssetDict(Asset a, HttpRequest req)
+    {
+        var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        if (!string.IsNullOrWhiteSpace(a.RawJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(a.RawJson);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        dict[prop.Name] = prop.Value.ValueKind switch
+                        {
+                            JsonValueKind.String => prop.Value.GetString(),
+                            JsonValueKind.Number => prop.Value.TryGetInt64(out var l) ? l : prop.Value.GetDouble(),
+                            JsonValueKind.True => true,
+                            JsonValueKind.False => false,
+                            JsonValueKind.Null => null,
+                            _ => prop.Value.GetRawText()
+                        };
+                    }
+                    // Pastikan id internal database tetap tersedia untuk aksi detail/edit/delete di UI
+                    dict["id"] = a.Id;
+                    return dict;
+                }
+            }
+            catch
+            {
+                // Fallback ke DTO standar bila RawJson gagal di-parse
+            }
+        }
+
+        var dto = ToDto(a, req);
+        dict["id"] = dto.Id;
+        dict["asset_id"] = dto.AssetId;
+        dict["name"] = dto.Name;
+        dict["category"] = dto.Category;
+        dict["category_name"] = dto.CategoryName;
+        dict["serial_number"] = dto.SerialNumber;
+        dict["warehouse"] = dto.Warehouse;
+        dict["warehouse_name"] = dto.WarehouseName;
+        dict["zone"] = dto.Zone;
+        dict["zone_name"] = dto.ZoneName;
+        dict["location_detail"] = dto.LocationDetail;
+        dict["purchase_date"] = dto.PurchaseDate;
+        dict["condition"] = dto.Condition;
+        dict["condition_display"] = dto.ConditionDisplay;
+        dict["status"] = dto.Status;
+        dict["status_display"] = dto.StatusDisplay;
+        dict["description"] = dto.Description;
+        dict["photo"] = dto.Photo;
+        dict["created_at"] = dto.CreatedAt;
+        dict["updated_at"] = dto.UpdatedAt;
+        return dict;
+    }
 
     public static InventoryItemDto ToDto(InventoryItem i) => new()
     {

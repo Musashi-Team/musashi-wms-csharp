@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Link2, Loader2 } from 'lucide-react';
-import { errMsg, getApiUrl } from '../api/client';
-import ApiConfigPanel from '../components/ApiConfigPanel';
+import { Loader2 } from 'lucide-react';
+import { errMsg } from '../api/client';
 import Logo from '../components/Logo';
 import { FormInput } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -13,8 +12,6 @@ export default function Login() {
   const [form, setForm] = useState({ username: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [showApiConfig, setShowApiConfig] = useState(false);
-  const [apiUrl, setApiUrlState] = useState(() => getApiUrl());
 
   if (user) return <Navigate to="/" replace />;
 
@@ -50,25 +47,6 @@ export default function Login() {
           </button>
           <p className="text-center text-xs text-ink-muted">Default login: admin / Admin123!</p>
         </form>
-
-        <div className="border-t border-ink-line pt-3">
-          <button
-            type="button"
-            onClick={() => setShowApiConfig((v) => !v)}
-            className="flex w-full items-center justify-between text-xs font-medium text-ink-soft hover:text-ink"
-          >
-            <span className="flex items-center gap-1.5">
-              <Link2 size={14} /> Link API: <code className="rounded bg-page px-1 py-0.5 text-[11px]">{apiUrl}</code>
-            </span>
-            <span className="text-brand-600">{showApiConfig ? 'Tutup' : 'Ubah'}</span>
-          </button>
-
-          {showApiConfig && (
-            <div className="mt-3 rounded-lg border border-ink-line bg-page/50 p-3">
-              <ApiConfigPanel compact onSaved={(saved) => setApiUrlState(saved)} />
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );

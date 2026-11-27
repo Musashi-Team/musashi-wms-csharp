@@ -1,31 +1,71 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import api from '../api/client';
+import api, { notifyChange } from '../api/client';
 import { useFacility } from '../context/FacilityContext';
+import { useLanguage } from '../context/LanguageContext';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import { Spinner } from './ui';
 
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 15 menit
+
 export default function Layout() {
   const { warehouseId, current, ready } = useFacility();
+  const { t, lang } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [lastSynced, setLastSynced] = useState(() => new Date());
+  const [nextRefresh, setNextRefresh] = useState(() => new Date(Date.now() + REFRESH_INTERVAL_MS));
 
-  // Badge jumlah work order aktif di sidebar
-  useEffect(() => {
-    if (!warehouseId) return undefined;
-    const load = () =>
-      api
-        .get('/dashboard/stats/', { params: { warehouse: warehouseId } })
-        .then((r) => setActive(r.data.work_orders.active))
-        .catch(() => {});
-    load();
-    window.addEventListener('wms:data-changed', load);
-    return () => window.removeEventListener('wms:data-changed', load);
+  const locale = lang === 'id' ? 'id-ID' : 'en-GB';
+
+  const fetchStats = useCallback(() => {
+    if (!warehouseId) return Promise.resolve();
+    return api
+      .get('/dashboard/stats/', { params: { warehouse: warehouseId } })
+      .then((r) => setActive(r.data.work_orders.active))
+      .catch(() => {});
   }, [warehouseId]);
 
+  const syncNow = useCallback(async ({ broadcastChange = false } = {}) => {
+    const now = new Date();
+    await fetchStats();
+    if (broadcastChange) {
+      notifyChange();
+    }
+    setLastSynced(now);
+    setNextRefresh(new Date(now.getTime() + REFRESH_INTERVAL_MS));
+  }, [fetchStats]);
+
+  // Badge jumlah work order aktif di sidebar + listener perubahan data
+  useEffect(() => {
+    if (!warehouseId) return undefined;
+    syncNow({ broadcastChange: false });
+
+    const onDataChanged = () => {
+      fetchStats();
+      setLastSynced(new Date());
+    };
+
+    window.addEventListener('wms:data-changed', onDataChanged);
+    return () => window.removeEventListener('wms:data-changed', onDataChanged);
+  }, [warehouseId, syncNow, fetchStats]);
+
+  // Auto refresh setiap 15 menit
+  useEffect(() => {
+    if (!warehouseId) return undefined;
+    const initialNext = new Date(Date.now() + REFRESH_INTERVAL_MS);
+    setNextRefresh(initialNext);
+
+    const timer = window.setInterval(() => {
+      syncNow({ broadcastChange: true });
+    }, REFRESH_INTERVAL_MS);
+
+    return () => window.clearInterval(timer);
+  }, [warehouseId, syncNow]);
+
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-page text-ink transition-colors duration-50">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} activeWorkOrders={active} />
       <div className="lg:pl-64">
         <Navbar onMenu={() => setMenuOpen(true)} />
@@ -36,14 +76,22 @@ export default function Layout() {
             </div>
           ) : !current ? (
             <div className="card p-8 text-center text-sm text-ink-soft">
-              Belum ada warehouse. Buat warehouse terlebih dahulu di menu Settings.
+              {t('noWarehouseNotice', 'Belum ada warehouse. Buat warehouse terlebih dahulu di menu Settings.')}
             </div>
           ) : (
             <Outlet />
           )}
         </main>
-        <footer className="flex flex-wrap justify-between gap-2 px-6 pb-6 text-[11px] text-ink-muted">
-          <span>Last synced: {new Date().toLocaleString('en-GB')}</span>
+        <footer className="flex flex-wrap items-center justify-between gap-2 px-6 pb-6 text-[11px] text-ink-muted">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              {t('lastSynced', 'Last synced')}: {lastSynced.toLocaleString(locale)}
+            </span>
+            <span>•</span>
+            <span>
+              {t('nextRefresh', 'Next refresh')}: {nextRefresh.toLocaleString(locale)}
+            </span>
+          </div>
           <span>Musashi - Warehouse Maintenance System</span>
         </footer>
       </div>

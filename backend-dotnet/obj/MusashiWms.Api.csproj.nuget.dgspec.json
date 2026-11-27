@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "D:\\Project\\musashi-wms-py - Copy\\backend-dotnet\\MusashiWms.Api.csproj": {}
+    "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\MusashiWms.Api.csproj": {}
   },
   "projects": {
-    "D:\\Project\\musashi-wms-py - Copy\\backend-dotnet\\MusashiWms.Api.csproj": {
+    "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\MusashiWms.Api.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\Project\\musashi-wms-py - Copy\\backend-dotnet\\MusashiWms.Api.csproj",
+        "projectUniqueName": "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\MusashiWms.Api.csproj",
         "projectName": "MusashiWms.Api",
-        "projectPath": "D:\\Project\\musashi-wms-py - Copy\\backend-dotnet\\MusashiWms.Api.csproj",
+        "projectPath": "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\MusashiWms.Api.csproj",
         "packagesPath": "C:\\Users\\hammam\\.nuget\\packages\\",
-        "outputPath": "D:\\Project\\musashi-wms-py - Copy\\backend-dotnet\\obj\\",
+        "outputPath": "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\hammam\\AppData\\Roaming\\NuGet\\NuGet.Config"

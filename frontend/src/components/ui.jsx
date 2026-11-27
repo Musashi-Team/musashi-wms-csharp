@@ -4,20 +4,20 @@ import { STATUS_LABEL } from '../utils/format';
 
 /* ---------- Badges ---------- */
 const STATUS_STYLE = {
-  overdue: 'bg-brand-50 text-brand-600',
-  in_progress: 'bg-blue-50 text-blue-700',
-  open: 'bg-gray-100 text-gray-700',
-  scheduled: 'bg-green-50 text-green-700',
-  completed: 'bg-emerald-50 text-emerald-700',
-  cancelled: 'bg-gray-100 text-gray-400 line-through',
-  operational: 'bg-green-50 text-green-700',
-  maintenance: 'bg-amber-50 text-amber-700',
-  offline: 'bg-brand-50 text-brand-600',
+  overdue: 'bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300',
+  in_progress: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
+  open: 'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-200',
+  scheduled: 'bg-green-50 text-green-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+  completed: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+  cancelled: 'bg-gray-100 text-gray-400 line-through dark:bg-slate-800 dark:text-slate-500',
+  operational: 'bg-green-50 text-green-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+  maintenance: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+  offline: 'bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300',
 };
 
 export function StatusBadge({ status }) {
   return (
-    <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[status] || 'bg-gray-100 text-gray-700'}`}>
+    <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[status] || 'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-200'}`}>
       {STATUS_LABEL[status] || status}
     </span>
   );
@@ -34,11 +34,11 @@ export function PriorityBadge({ priority }) {
 }
 
 const STOCK_STYLE = {
-  ok: ['bg-green-50 text-green-700', 'OK'],
-  reorder: ['bg-amber-50 text-amber-700', 'Re-order'],
-  critical: ['bg-brand-50 text-brand-600', 'Critical'],
-  out: ['bg-brand-100 text-brand-700', 'Out of stock'],
-  over: ['bg-blue-50 text-blue-700', 'Overstock'],
+  ok: ['bg-green-50 text-green-700 dark:bg-emerald-950/60 dark:text-emerald-300', 'OK'],
+  reorder: ['bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300', 'Re-order'],
+  critical: ['bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300', 'Critical'],
+  out: ['bg-brand-100 text-brand-700 dark:bg-brand-950/80 dark:text-brand-200', 'Out of stock'],
+  over: ['bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300', 'Overstock'],
 };
 export function StockBadge({ status }) {
   const [cls, label] = STOCK_STYLE[status] || STOCK_STYLE.ok;
@@ -163,10 +163,10 @@ export function Modal({ open, title, onClose, children, size = 'md', footer }) {
   if (!open) return null;
   const width = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl' }[size];
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`flex max-h-[92vh] w-full ${width} flex-col rounded-t-xl bg-white shadow-xl sm:rounded-xl`}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`flex max-h-[92vh] w-full ${width} flex-col rounded-t-xl border border-ink-line bg-card shadow-xl sm:rounded-xl text-ink`}>
         <div className="flex items-center justify-between border-b border-ink-line px-5 py-4">
-          <h3 className="text-base font-semibold">{title}</h3>
+          <h3 className="text-base font-semibold text-ink">{title}</h3>
           <button onClick={onClose} className="rounded p-1 text-ink-muted hover:bg-page" aria-label="Close">
             <X size={18} />
           </button>

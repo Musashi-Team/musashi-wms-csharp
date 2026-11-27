@@ -144,7 +144,7 @@ public class AssetsController : ControllerBase
             _ => q.OrderBy(a => a.AssetId)
         };
 
-        var projected = q.Select(a => DtoMapper.ToDto(a, Request));
+        var projected = q.Select(a => DtoMapper.ToDynamicAssetDict(a, Request));
         return Ok(await PaginationHelper.PaginateAsync(projected, Request));
     }
 
@@ -152,7 +152,7 @@ public class AssetsController : ControllerBase
     public async Task<IActionResult> Retrieve(int id)
     {
         var a = await _db.Assets.Include(x => x.Category).Include(x => x.Warehouse).Include(x => x.Zone).FirstOrDefaultAsync(x => x.Id == id);
-        return a is null ? NotFound() : Ok(DtoMapper.ToDto(a, Request));
+        return a is null ? NotFound() : Ok(DtoMapper.ToDynamicAssetDict(a, Request));
     }
 
     private async Task<(Dictionary<string, string?> Fields, IFormFile? PhotoFile)> ParseBodyAsync()
@@ -230,7 +230,7 @@ public class AssetsController : ControllerBase
         await _db.Entry(asset).Reference(a => a.Category).LoadAsync();
         await _db.Entry(asset).Reference(a => a.Warehouse).LoadAsync();
         await _db.Entry(asset).Reference(a => a.Zone).LoadAsync();
-        return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(asset, Request));
+        return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDynamicAssetDict(asset, Request));
     }
 
     [HttpPut("{id:int}")]
@@ -273,7 +273,7 @@ public class AssetsController : ControllerBase
         await _db.Entry(asset).Reference(a => a.Category).LoadAsync();
         await _db.Entry(asset).Reference(a => a.Warehouse).LoadAsync();
         await _db.Entry(asset).Reference(a => a.Zone).LoadAsync();
-        return Ok(DtoMapper.ToDto(asset, Request));
+        return Ok(DtoMapper.ToDynamicAssetDict(asset, Request));
     }
 
     [HttpDelete("{id:int}")]

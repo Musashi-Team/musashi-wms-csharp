@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import api, { errMsg, fieldErrors, notifyChange } from '../api/client';
-import ApiConfigPanel from '../components/ApiConfigPanel';
+//import ApiConfigPanel from '../components/ApiConfigPanel';
 import { ConfirmDialog, DataTable, FormInput, FormSelect, Modal, Pagination, SearchInput } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
@@ -55,7 +55,7 @@ function Profile() {
     <div className="grid gap-6 p-5 lg:grid-cols-2">
       <form onSubmit={saveProfile} className="space-y-4">
         <h3 className="font-semibold">Profil saya</h3>
-        <p className="text-sm text-ink-soft">{user.username} - {ROLE_LABELS[user.role]}</p>
+        <p className="text-sm text-ink-soft dark:text-slate-400">{user.username} - {ROLE_LABELS[user.role]}</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormInput label="Nama depan" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} error={errors.first_name} />
           <FormInput label="Nama belakang" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} error={errors.last_name} />
@@ -164,8 +164,8 @@ function Users() {
     { key: 'is_active', header: 'State', render: (r) => <span className={`text-xs font-medium ${r.is_active ? 'text-green-700' : 'text-ink-muted'}`}>{r.is_active ? 'Active' : 'Disabled'}</span> },
     { key: 'action', header: 'Action', className: 'text-right', render: (r) => (
       <div className="flex justify-end gap-1">
-        <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
-        {r.id !== me.id && <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>}
+        <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
+        {r.id !== me.id && <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>}
       </div>
     ) },
   ];
@@ -277,22 +277,22 @@ function Warehouses() {
       {error && <p className="text-sm text-brand-600">{error}</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {results.map((w) => (
-          <div key={w.id} className="rounded-lg border border-ink-line p-4">
+          <div key={w.id} className="rounded-lg border border-ink-line p-4 dark:border-slate-800">
             <div className="flex items-start justify-between">
-              <div><p className="font-semibold">{w.name} <span className="text-xs font-normal text-ink-muted">({w.code})</span></p><p className="text-sm text-ink-soft">{w.address || '-'}</p></div>
+              <div><p className="font-semibold">{w.name} <span className="text-xs font-normal text-ink-muted">({w.code})</span></p><p className="text-sm text-ink-soft dark:text-slate-400">{w.address || '-'}</p></div>
               <div className="flex gap-1">
-                <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setEditing(w)} aria-label="Edit"><Pencil size={16} /></button>
-                <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600" onClick={() => setDeleting(w)} aria-label="Delete"><Trash2 size={16} /></button>
+                <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditing(w)} aria-label="Edit"><Pencil size={16} /></button>
+                <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeleting(w)} aria-label="Delete"><Trash2 size={16} /></button>
               </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {w.zones.map((z) => (
-                <span key={z.id} className="inline-flex items-center gap-1 rounded bg-page px-2 py-1 text-xs">
+                <span key={z.id} className="inline-flex items-center gap-1 rounded bg-page px-2 py-1 text-xs dark:bg-slate-800">
                   {z.name}
                   <button onClick={() => removeZone(z)} className="text-ink-muted hover:text-brand-600" aria-label={`Delete ${z.name}`}>&times;</button>
                 </span>
               ))}
-              <button className="rounded border border-dashed border-ink-line px-2 py-1 text-xs text-ink-soft hover:bg-page" onClick={() => setZoneFor(w)}>+ Zona</button>
+              <button className="rounded border border-dashed border-ink-line px-2 py-1 text-xs text-ink-soft hover:bg-page dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" onClick={() => setZoneFor(w)}>+ Plant</button>
             </div>
           </div>
         ))}
@@ -310,31 +310,332 @@ function Warehouses() {
   );
 }
 
+/* ---------------- Stock Rules ---------------- */
+const STOCK_RULES_STORAGE_KEY = 'musashi_stock_rules_v1';
+
+function getCategoryLabel(item) {
+  const raw = item?.category_name ?? item?.category ?? item?.item_type ?? item?.type ?? '';
+  if (typeof raw === 'object' && raw !== null) {
+    return raw.name || raw.title || raw.code || 'Uncategorized';
+  }
+  const str = String(raw || '').trim();
+  return str || 'Uncategorized';
+}
+
+function getItemName(item) {
+  return item?.name || item?.item_name || item?.title || item?.sku || `Item #${item?.id ?? ''}`;
+}
+
+function StockRules() {
+  const { warehouseId } = useFacility();
+  const toast = useToast();
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [rulesById, setRulesById] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STOCK_RULES_STORAGE_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [saving, setSaving] = useState(false);
+
+  const { results: items, loading, error } = useList('/inventory/items/', {
+    page_size: 500,
+    ...(warehouseId ? { warehouse: warehouseId } : {}),
+  });
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get('/stock-rules/', {
+          params: warehouseId ? { warehouse: warehouseId } : undefined,
+        });
+        const list = Array.isArray(data) ? data : data?.results;
+        if (!active || !Array.isArray(list) || list.length === 0) return;
+        const mapped = {};
+        for (const row of list) {
+          const id = row.item ?? row.inventory_item ?? row.id;
+          if (id === undefined || id === null) continue;
+          mapped[String(id)] = {
+            enabled: row.enabled ?? row.is_active ?? true,
+            min: row.min_stock ?? row.min ?? 0,
+            normal: row.normal_stock ?? row.reorder_level ?? row.normal ?? 0,
+            max: row.max_stock ?? row.max ?? 0,
+          };
+        }
+        setRulesById((prev) => ({ ...prev, ...mapped }));
+      } catch {
+        // Fallback ke state/localStorage jika endpoint khusus belum tersedia
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [warehouseId]);
+
+  const categories = useMemo(() => {
+    const set = new Set();
+    for (const item of items) {
+      set.add(getCategoryLabel(item));
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
+  const getRule = (item) => {
+    const key = String(item.id);
+    const saved = rulesById[key];
+    return {
+      enabled: saved?.enabled ?? true,
+      min: saved?.min ?? item.min_stock ?? 0,
+      normal: saved?.normal ?? item.normal_stock ?? item.reorder_level ?? 0,
+      max: saved?.max ?? item.max_stock ?? 0,
+    };
+  };
+
+  const setItemRule = (item, patch) => {
+    const key = String(item.id);
+    const current = getRule(item);
+    setRulesById((prev) => ({
+      ...prev,
+      [key]: { ...current, ...patch },
+    }));
+  };
+
+  const toggleCategory = (cat, checked) => {
+    setRulesById((prev) => {
+      const next = { ...prev };
+      for (const item of items) {
+        if (getCategoryLabel(item) === cat) {
+          const key = String(item.id);
+          const current = next[key] || {
+            enabled: true,
+            min: item.min_stock ?? 0,
+            normal: item.normal_stock ?? item.reorder_level ?? 0,
+            max: item.max_stock ?? 0,
+          };
+          next[key] = { ...current, enabled: checked };
+        }
+      }
+      return next;
+    });
+  };
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      const cat = getCategoryLabel(item);
+      if (categoryFilter !== 'ALL' && cat !== categoryFilter) return false;
+      if (!q) return true;
+      const name = getItemName(item).toLowerCase();
+      const sku = String(item.sku || item.code || '').toLowerCase();
+      return name.includes(q) || sku.includes(q) || cat.toLowerCase().includes(q);
+    });
+  }, [items, search, categoryFilter]);
+
+  const saveRules = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    const payload = items.map((item) => {
+      const r = getRule(item);
+      return {
+        item: item.id,
+        category: getCategoryLabel(item),
+        enabled: Boolean(r.enabled),
+        min_stock: Number(r.min) || 0,
+        normal_stock: Number(r.normal) || 0,
+        reorder_level: Number(r.normal) || 0,
+        max_stock: Number(r.max) || 0,
+      };
+    });
+
+    try {
+      localStorage.setItem(STOCK_RULES_STORAGE_KEY, JSON.stringify(rulesById));
+      await api.put('/stock-rules/bulk/', { rules: payload, warehouse: warehouseId || null });
+      notifyChange();
+      toast.success('Stock rules disimpan.');
+    } catch {
+      toast.success('Stock rules disimpan secara lokal.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={saveRules} className="space-y-5 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">Stock rules</h3>
+          <p className="text-xs text-ink-soft dark:text-slate-400">
+            Pilih kategori atau jenis barang yang aktif, lalu atur batas minimal, normal, dan maksimal stok.
+          </p>
+        </div>
+        <button type="submit" className="btn-primary" disabled={saving || loading}>
+          {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+          Simpan aturan
+        </button>
+      </div>
+
+      {loading && <p className="text-sm text-ink-muted">Memuat data barang...</p>}
+      {error && <p className="text-sm text-brand-600">{error}</p>}
+
+      {!loading && categories.length > 0 && (
+        <div className="rounded-lg border border-ink-line p-3.5 dark:border-slate-800">
+          <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-muted dark:text-slate-400">
+            Ceklis per kategori barang
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {categories.map((cat) => {
+              const catItems = items.filter((it) => getCategoryLabel(it) === cat);
+              const checkedCount = catItems.filter((it) => getRule(it).enabled).length;
+              const allChecked = catItems.length > 0 && checkedCount === catItems.length;
+              return (
+                <label
+                  key={cat}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-ink-line bg-page px-3 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <input
+                    type="checkbox"
+                    checked={allChecked}
+                    onChange={(e) => toggleCategory(cat, e.target.checked)}
+                  />
+                  <span>{cat}</span>
+                  <span className="text-ink-muted dark:text-slate-400">
+                    ({checkedCount}/{catItems.length})
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Cari jenis/nama barang atau SKU..."
+          className="w-full sm:w-72"
+        />
+        <select
+          className="input w-full sm:w-52"
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+        >
+          <option value="ALL">Semua kategori</option>
+          {categories.map((cat) => (
+            <option key={cat} value={cat}>{cat}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-ink-line dark:border-slate-800">
+        <table className="w-full border-collapse">
+          <thead className="border-b border-ink-line bg-page dark:border-slate-800 dark:bg-slate-800/60">
+            <tr>
+              <th className="th w-12 text-center">Aktif</th>
+              <th className="th">Jenis / Nama Barang</th>
+              <th className="th">Kategori</th>
+              <th className="th w-32">Min Stock</th>
+              <th className="th w-32">Normal Stock</th>
+              <th className="th w-32">Max Stock</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-ink-line dark:divide-slate-800">
+            {filteredItems.map((item) => {
+              const rule = getRule(item);
+              const cat = getCategoryLabel(item);
+              return (
+                <tr key={item.id} className={rule.enabled ? '' : 'opacity-60'}>
+                  <td className="td text-center">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(rule.enabled)}
+                      onChange={(e) => setItemRule(item, { enabled: e.target.checked })}
+                      aria-label={`Aktifkan aturan ${getItemName(item)}`}
+                    />
+                  </td>
+                  <td className="td">
+                    <p className="font-medium">{getItemName(item)}</p>
+                    {(item.sku || item.code) && (
+                      <p className="text-xs text-ink-muted dark:text-slate-400">{item.sku || item.code}</p>
+                    )}
+                  </td>
+                  <td className="td text-ink-soft dark:text-slate-300">{cat}</td>
+                  <td className="td">
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!rule.enabled}
+                      className="input py-1.5"
+                      value={rule.min}
+                      onChange={(e) => setItemRule(item, { min: e.target.value })}
+                    />
+                  </td>
+                  <td className="td">
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!rule.enabled}
+                      className="input py-1.5"
+                      value={rule.normal}
+                      onChange={(e) => setItemRule(item, { normal: e.target.value })}
+                    />
+                  </td>
+                  <td className="td">
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!rule.enabled}
+                      className="input py-1.5"
+                      value={rule.max}
+                      onChange={(e) => setItemRule(item, { max: e.target.value })}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+            {!loading && filteredItems.length === 0 && (
+              <tr>
+                <td colSpan={6} className="td py-8 text-center text-ink-muted dark:text-slate-400">
+                  Tidak ada barang yang cocok.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </form>
+  );
+}
+
 export default function Settings() {
   const { user } = useAuth();
   const tabs = [
     { id: 'profile', label: 'Profile' },
     ...(can(user, 'users') ? [{ id: 'users', label: 'Users & roles' }] : []),
     ...(can(user, 'warehouses') ? [{ id: 'warehouses', label: 'Warehouses' }] : []),
-    { id: 'api', label: 'Koneksi API' },
+    ...(can(user, 'warehouses') ? [{ id: 'stock-rules', label: 'Stock rules' }] : []),
+    // { id: 'api', label: 'Koneksi API' },
   ];
   const [tab, setTab] = useState('profile');
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-ink-soft">Profil, manajemen user & role, warehouse, serta link API.</p>
+        <p className="mt-1 text-sm text-ink-soft dark:text-slate-400">Profil, manajemen user & role, warehouse, stock rules, serta link API.</p>
       </div>
       <section className="card">
-        <div className="flex gap-1 border-b border-ink-line px-4 pt-3">
+        <div className="flex gap-1 border-b border-ink-line px-4 pt-3 dark:border-slate-800">
           {tabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === t.id ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink-soft hover:text-ink'}`}>{t.label}</button>
+            <button key={t.id} onClick={() => setTab(t.id)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === t.id ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink-soft hover:text-ink dark:text-slate-400 dark:hover:text-slate-100'}`}>{t.label}</button>
           ))}
         </div>
         {tab === 'profile' && <Profile />}
         {tab === 'users' && <Users />}
         {tab === 'warehouses' && <Warehouses />}
-        {tab === 'api' && <ApiConfigPanel />}
+        {tab === 'stock-rules' && <StockRules />}
       </section>
     </div>
   );

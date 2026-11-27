@@ -4,6 +4,7 @@ import api, { errMsg, fieldErrors, notifyChange } from '../api/client';
 import { ConfirmDialog, DataTable, FilterDropdown, FormInput, FormSelect, FormTextarea, Modal, Pagination, PriorityBadge, SearchInput, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import useLookups from '../hooks/useLookups';
@@ -243,18 +244,23 @@ function History() {
 }
 
 export default function Maintenance() {
+  const { t } = useLanguage();
   const [tab, setTab] = useState('plans');
-  const tabs = [{ id: 'plans', label: 'Plans' }, { id: 'calendar', label: 'Calendar' }, { id: 'history', label: 'History' }];
+  const tabs = [
+    { id: 'plans', label: t('plansTab', 'Plans') },
+    { id: 'calendar', label: t('calendarTab', 'Calendar') },
+    { id: 'history', label: t('historyTab', 'History') },
+  ];
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Maintenance plan</h1>
-        <p className="mt-1 text-sm text-ink-soft">Jadwal preventive & corrective maintenance, kalender, dan riwayat.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">{t('maintenanceTitle', 'Maintenance plan')}</h1>
+        <p className="mt-1 text-sm text-ink-soft">{t('maintenanceSubtitle', 'Jadwal preventive & corrective maintenance, kalender, dan riwayat.')}</p>
       </div>
       <section className="card">
         <div className="flex gap-1 border-b border-ink-line px-4 pt-3">
-          {tabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === t.id ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink-soft hover:text-ink'}`}>{t.label}</button>
+          {tabs.map((tabItem) => (
+            <button key={tabItem.id} onClick={() => setTab(tabItem.id)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === tabItem.id ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink-soft hover:text-ink'}`}>{tabItem.label}</button>
           ))}
         </div>
         {tab === 'plans' && <Plans />}

@@ -1,22 +1,16 @@
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
-const DEFAULT_API = import.meta.env.VITE_API_URL || '/api';
-const API_KEY = 'wms_api_url';
+const DEFAULT_API = API_BASE_URL || import.meta.env.VITE_API_URL || '/api';
 
 export const getDefaultApiUrl = () => DEFAULT_API;
-export const getApiUrl = () => localStorage.getItem(API_KEY) || DEFAULT_API;
+export const getApiUrl = () => DEFAULT_API;
 export const setApiUrl = (url) => {
   const clean = (url || '').trim().replace(/\/+$/, '');
-  if (clean) {
-    localStorage.setItem(API_KEY, clean);
-    api.defaults.baseURL = clean;
-  } else {
-    localStorage.removeItem(API_KEY);
-    api.defaults.baseURL = DEFAULT_API;
-  }
+  api.defaults.baseURL = clean || DEFAULT_API;
   return api.defaults.baseURL;
 };
-export const resetApiUrl = () => setApiUrl('');
+export const resetApiUrl = () => setApiUrl(DEFAULT_API);
 
 // Keamanan token:
 // - access token disimpan di MEMORI saja (hilang saat tab ditutup, tidak bisa dibaca script lain dari storage)

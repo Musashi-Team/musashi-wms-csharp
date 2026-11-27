@@ -12,22 +12,22 @@ using MusashiWms.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Database: SQLite by default, PostgreSQL when Database:Engine == "postgres" (or DB_ENGINE=postgres)
-var dbEngine = Environment.GetEnvironmentVariable("DB_ENGINE")
-    ?? builder.Configuration["Database:Engine"]
-    ?? "sqlite";
+// =========================================================================
+// KONFIGURASI DATABASE:
+// Sambungan ke SQLite file (musashi_wms.db) sementara dicomment/dinonaktifkan
+// untuk dialihkan membaca data dari External Database API (In-Memory).
+// =========================================================================
+/*
+var sqliteConn = builder.Configuration["Database:ConnectionStrings:Sqlite"] ?? "Data Source=musashi_wms.db";
+builder.Services.AddDbContext<WmsDbContext>(opt => opt.UseSqlite(sqliteConn));
+*/
 
-if (dbEngine.Equals("postgres", StringComparison.OrdinalIgnoreCase))
-{
-    var pgConn = builder.Configuration["Database:ConnectionStrings:Postgres"]
-        ?? throw new InvalidOperationException("Postgres connection string missing.");
-    builder.Services.AddDbContext<WmsDbContext>(opt => opt.UseNpgsql(pgConn));
-}
-else
-{
-    var sqliteConn = builder.Configuration["Database:ConnectionStrings:Sqlite"] ?? "Data Source=musashi_wms.db";
-    builder.Services.AddDbContext<WmsDbContext>(opt => opt.UseSqlite(sqliteConn));
-}
+// In-Memory SQLite Connection (Aktif untuk membaca & menampung data External API):
+var inMemoryConnString = "Data Source=InMemoryWms;Mode=Memory;Cache=Shared";
+var keepAliveConn = new Microsoft.Data.Sqlite.SqliteConnection(inMemoryConnString);
+keepAliveConn.Open();
+
+builder.Services.AddDbContext<WmsDbContext>(opt => opt.UseSqlite(inMemoryConnString));
 
 // Controllers + SnakeCase JSON matching DRF
 builder.Services.AddControllers()
@@ -68,10 +68,12 @@ builder.Services.AddCors(opt =>
             .AllowAnyMethod());
 });
 
-// Services
+// Services & HttpClient
+builder.Services.AddHttpClient();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<JwtService>();
 builder.Services.AddScoped<WmsBusinessService>();
+builder.Services.AddScoped<ExternalJsonDataService>();
 
 // Swagger / OpenAPI at /api/docs/ and /api/schema/
 builder.Services.AddEndpointsApiExplorer();
@@ -105,7 +107,7 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// Ensure DB & Seed on startup (or --seed / --seed-reset)
+// Inisialisasi Database In-Memory & Load Data dari External Database API
 var resetSeed = args.Contains("--seed-reset");
 using (var scope = app.Services.CreateScope())
 {
@@ -113,6 +115,12 @@ using (var scope = app.Services.CreateScope())
     var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
     await db.Database.EnsureCreatedAsync();
     await SeedData.SeedAsync(db, hasher, reset: resetSeed);
+
+    if (builder.Configuration.GetValue<bool>("ExternalDatabaseApi:Enabled", true))
+    {
+        var externalService = scope.ServiceProvider.GetRequiredService<ExternalJsonDataService>();
+        await externalService.LoadExternalDataAsync(db, hasher);
+    }
 }
 
 if (args.Contains("--seed-only") || resetSeed)
@@ -142,5 +150,10 @@ app.UseSwaggerUI(c =>
 });
 
 app.MapControllers();
+
+app.Lifetime.ApplicationStopped.Register(() =>
+{
+    keepAliveConn.Dispose();
+});
 
 app.Run();

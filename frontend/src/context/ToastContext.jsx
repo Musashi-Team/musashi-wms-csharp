@@ -29,8 +29,8 @@ export function ToastProvider({ children }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`flex items-start gap-2 rounded-lg border bg-white p-3 text-sm shadow-lg ${
-              t.type === 'success' ? 'border-green-200' : 'border-brand-200'
+            className={`flex items-start gap-2 rounded-lg border bg-card p-3 text-sm text-ink shadow-lg ${
+              t.type === 'success' ? 'border-green-200 dark:border-green-800' : 'border-brand-200 dark:border-brand-800'
             }`}
           >
             {t.type === 'success' ? (

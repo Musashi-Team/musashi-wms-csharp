@@ -3,6 +3,7 @@ import { FileDown, FileSpreadsheet, Loader2 } from 'lucide-react';
 import api, { errMsg } from '../api/client';
 import { Spinner } from '../components/ui';
 import { useFacility } from '../context/FacilityContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 
 const REPORTS = [
@@ -16,6 +17,7 @@ const REPORTS = [
 
 export default function Reports() {
   const { warehouseId } = useFacility();
+  const { t } = useLanguage();
   const toast = useToast();
   const [slug, setSlug] = useState('assets');
   const [dateFrom, setDateFrom] = useState('');
@@ -59,8 +61,8 @@ export default function Reports() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
-        <p className="mt-1 text-sm text-ink-soft">Pratinjau laporan dan ekspor ke PDF atau Excel.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">{t('reportsTitle', 'Reports')}</h1>
+        <p className="mt-1 text-sm text-ink-soft">{t('reportsSubtitle', 'Pratinjau laporan dan ekspor ke PDF atau Excel.')}</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

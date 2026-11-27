@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, ImageIcon, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import api, { errMsg, fieldErrors, notifyChange } from '../api/client';
 import { ConfirmDialog, DataTable, FilterDropdown, FormInput, FormSelect, FormTextarea, Modal, Pagination, SearchInput, Spinner, StatusBadge, Field } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import useLookups from '../hooks/useLookups';
-import { fmtDate } from '../utils/format';
+import { fmtDate, fmtDateTime } from '../utils/format';
 import { can } from '../utils/permissions';
 
 const STATUS = [
@@ -21,29 +22,192 @@ const CONDITION = [
   { value: 'fair', label: 'Fair' },
   { value: 'poor', label: 'Poor' },
 ];
-const EMPTY = { name: '', category: '', serial_number: '', zone: '', location_detail: '', purchase_date: '', condition: 'good', status: 'operational', description: '' };
 
-function AssetForm({ open, asset, onClose }) {
+const DEFAULT_FORM_KEYS = [
+  'name',
+  'category',
+  'serial_number',
+  'zone',
+  'location_detail',
+  'purchase_date',
+  'condition',
+  'status',
+  'description',
+];
+
+const NON_INPUT_KEYS = new Set(['id', 'created_at', 'updated_at', 'createdAt', 'updatedAt', 'photo']);
+
+function formatFieldLabel(key) {
+  return String(key || '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function collectApiKeys(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const seen = new Set();
+  const keys = [];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    for (const k of Object.keys(row)) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
+      }
+    }
+  }
+  return keys;
+}
+
+function renderAnyValue(key, val, row) {
+  if (key === 'status' && typeof val === 'string' && ['operational', 'maintenance', 'offline'].includes(val.toLowerCase())) {
+    return <StatusBadge status={val.toLowerCase()} />;
+  }
+  if (val === null || val === undefined || val === '') {
+    return <span className="text-ink-muted dark:text-slate-500">-</span>;
+  }
+  if (typeof val === 'boolean') {
+    return <span className="whitespace-nowrap">{val ? 'True' : 'False'}</span>;
+  }
+  if (typeof val === 'number') {
+    return <span className="whitespace-nowrap font-medium">{val}</span>;
+  }
+  if (typeof val === 'string') {
+    if ((key === 'photo' || key === 'avatar' || key === 'image') && /^https?:\/\//i.test(val)) {
+      return (
+        <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded bg-page dark:bg-slate-800">
+          <img src={val} alt={row?.name || row?.title || ''} className="h-full w-full object-cover" />
+        </span>
+      );
+    }
+    if (key === 'purchase_date') {
+      return <span className="whitespace-nowrap">{fmtDate(val)}</span>;
+    }
+    if (key === 'created_at' || key === 'updated_at' || /_at$|At$/.test(key)) {
+      const formatted = fmtDateTime(val);
+      return <span className="whitespace-nowrap">{formatted && formatted !== 'Invalid Date' ? formatted : val}</span>;
+    }
+    return <span className="whitespace-nowrap">{val}</span>;
+  }
+  if (Array.isArray(val)) {
+    return <span className="whitespace-nowrap text-xs text-ink-soft dark:text-slate-300">{val.length} item(s)</span>;
+  }
+  if (typeof val === 'object') {
+    const summary = val.name || val.title || val.label || JSON.stringify(val);
+    return <span className="max-w-[240px] truncate whitespace-nowrap text-xs">{summary}</span>;
+  }
+  return <span className="whitespace-nowrap">{String(val)}</span>;
+}
+
+function DragScrollTableWrapper({ children }) {
+  const containerRef = useRef(null);
+  const dragState = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
+
+  const onMouseDown = (e) => {
+    if (e.button !== 0 || e.target.closest('button, a, input, select, textarea, label')) return;
+    const el = containerRef.current;
+    if (!el) return;
+    dragState.current = {
+      active: true,
+      startX: e.pageX - el.offsetLeft,
+      scrollLeft: el.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const onMouseMove = (e) => {
+    if (!dragState.current.active) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const x = e.pageX - el.offsetLeft;
+    const walk = x - dragState.current.startX;
+    if (Math.abs(walk) > 4) {
+      dragState.current.moved = true;
+    }
+    if (dragState.current.moved) {
+      e.preventDefault();
+      el.scrollLeft = dragState.current.scrollLeft - walk;
+    }
+  };
+
+  const stopDrag = () => {
+    dragState.current.active = false;
+    setTimeout(() => {
+      dragState.current.moved = false;
+    }, 0);
+  };
+
+  const onClickCapture = (e) => {
+    if (dragState.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      onMouseDown={onMouseDown}
+      onMouseMove={onMouseMove}
+      onMouseUp={stopDrag}
+      onMouseLeave={stopDrag}
+      onClickCapture={onClickCapture}
+      className="w-full cursor-grab overflow-x-auto select-none active:cursor-grabbing"
+    >
+      {children}
+    </div>
+  );
+}
+
+function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
   const { warehouseId } = useFacility();
   const toast = useToast();
   const { zones, categories, reloadLookups } = useLookups(warehouseId);
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState({});
   const [photo, setPhoto] = useState(null);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [newCat, setNewCat] = useState('');
+
+  // Susun daftar input mengikuti kolom API/tabel yang aktif (atau default jika tabel masih kosong)
+  const formFields = useMemo(() => {
+    const source = asset || sampleItem || {};
+    const rawKeys = tableKeys.length > 0 ? tableKeys : DEFAULT_FORM_KEYS;
+
+    const filtered = rawKeys.filter((k) => {
+      if (!k || k === '__action_col__' || NON_INPUT_KEYS.has(k)) return false;
+      if (k in source && typeof source[k] === 'object' && source[k] !== null) return false;
+      return true;
+    });
+
+    // Pastikan minimal ada field name bila tabel tidak memiliki kolom tersebut
+    if (!filtered.includes('name')) {
+      filtered.unshift('name');
+    }
+    return filtered;
+  }, [asset, sampleItem, tableKeys]);
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
     setPhoto(null);
     setNewCat('');
-    setForm(
-      asset
-        ? { name: asset.name, category: asset.category || '', serial_number: asset.serial_number, zone: asset.zone || '', location_detail: asset.location_detail, purchase_date: asset.purchase_date || '', condition: asset.condition, status: asset.status, description: asset.description }
-        : EMPTY
-    );
-  }, [open, asset]);
+
+    const nextForm = {};
+    for (const key of formFields) {
+      if (asset && key in asset) {
+        nextForm[key] = asset[key] ?? '';
+      } else if (key === 'condition') {
+        nextForm[key] = 'good';
+      } else if (key === 'status') {
+        nextForm[key] = 'operational';
+      } else {
+        nextForm[key] = '';
+      }
+    }
+    setForm(nextForm);
+  }, [open, asset, formFields]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -62,17 +226,16 @@ function AssetForm({ open, asset, onClose }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) {
+    if (!String(form.name || '').trim()) {
       setErrors({ name: 'Nama aset wajib diisi.' });
       return;
     }
-    // FormData agar foto bisa diunggah; nilai kosong tidak dikirim
     const fd = new FormData();
     Object.entries({ ...form, warehouse: asset ? asset.warehouse : warehouseId }).forEach(([k, v]) => {
       if (v !== '' && v !== null && v !== undefined) fd.append(k, v);
     });
     if (asset) {
-      ['category', 'zone', 'purchase_date'].forEach((k) => form[k] === '' && fd.append(k, ''));
+      ['category', 'zone', 'purchase_date'].forEach((k) => k in form && form[k] === '' && fd.append(k, ''));
     }
     if (photo) fd.append('photo', photo);
     setSaving(true);
@@ -90,12 +253,133 @@ function AssetForm({ open, asset, onClose }) {
     }
   };
 
+  const renderFieldControl = (key) => {
+    const label = formatFieldLabel(key);
+    const val = form[key] ?? '';
+    const sampleVal = (asset || sampleItem)?.[key];
+
+    if (key === 'name') {
+      return (
+        <FormInput
+          key={key}
+          className="sm:col-span-2"
+          label={label}
+          required
+          value={val}
+          onChange={set(key)}
+          error={errors[key]}
+        />
+      );
+    }
+
+    if (key === 'category' || key === 'category_name') {
+      return (
+        <div key={key}>
+          <FormSelect
+            label={label}
+            value={val}
+            onChange={set(key)}
+            error={errors[key]}
+            options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          />
+          <div className="mt-2 flex gap-2">
+            <input
+              className="input py-1.5 text-xs"
+              placeholder="Kategori baru..."
+              value={newCat}
+              onChange={(e) => setNewCat(e.target.value)}
+            />
+            <button type="button" className="btn-outline !py-1.5 text-xs" onClick={addCategory}>
+              Tambah
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (key === 'zone' || key === 'zone_name') {
+      return (
+        <FormSelect
+          key={key}
+          label={label}
+          value={val}
+          onChange={set(key)}
+          error={errors[key]}
+          options={zones.map((z) => ({ value: z.id, label: z.name }))}
+        />
+      );
+    }
+
+    if (key === 'condition' || key === 'condition_display') {
+      return (
+        <FormSelect
+          key={key}
+          label={label}
+          value={val}
+          onChange={set(key)}
+          placeholder=""
+          options={CONDITION}
+        />
+      );
+    }
+
+    if (key === 'status') {
+      return (
+        <FormSelect
+          key={key}
+          label={label}
+          value={val}
+          onChange={set(key)}
+          placeholder=""
+          options={STATUS}
+        />
+      );
+    }
+
+    if (key === 'purchase_date') {
+      return (
+        <FormInput
+          key={key}
+          label={label}
+          type="date"
+          value={val}
+          onChange={set(key)}
+          error={errors[key]}
+        />
+      );
+    }
+
+    if (key === 'description') {
+      return (
+        <FormTextarea
+          key={key}
+          className="sm:col-span-2"
+          label={label}
+          value={val}
+          onChange={set(key)}
+        />
+      );
+    }
+
+    const isNum = typeof sampleVal === 'number';
+    return (
+      <FormInput
+        key={key}
+        label={label}
+        type={isNum ? 'number' : 'text'}
+        value={val}
+        onChange={set(key)}
+        error={errors[key]}
+      />
+    );
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       size="lg"
-      title={asset ? `Edit ${asset.asset_id}` : 'Tambah aset baru'}
+      title={asset ? `Edit ${asset.asset_id || asset.name || asset.id}` : 'Tambah aset baru'}
       footer={
         <>
           <button className="btn-outline" onClick={onClose}>Batal</button>
@@ -106,24 +390,10 @@ function AssetForm({ open, asset, onClose }) {
       }
     >
       <form id="asset-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-        <FormInput className="sm:col-span-2" label="Asset name" required value={form.name} onChange={set('name')} error={errors.name} />
-        <div>
-          <FormSelect label="Category" value={form.category} onChange={set('category')} error={errors.category} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
-          <div className="mt-2 flex gap-2">
-            <input className="input py-1.5 text-xs" placeholder="Kategori baru..." value={newCat} onChange={(e) => setNewCat(e.target.value)} />
-            <button type="button" className="btn-outline !py-1.5 text-xs" onClick={addCategory}>Tambah</button>
-          </div>
-        </div>
-        <FormInput label="Serial number" value={form.serial_number} onChange={set('serial_number')} error={errors.serial_number} />
-        <FormSelect label="Zone" value={form.zone} onChange={set('zone')} error={errors.zone} options={zones.map((z) => ({ value: z.id, label: z.name }))} />
-        <FormInput label="Detail lokasi" value={form.location_detail} onChange={set('location_detail')} placeholder="Mis. Rak B-12" />
-        <FormInput label="Purchase date" type="date" value={form.purchase_date} onChange={set('purchase_date')} error={errors.purchase_date} />
-        <FormSelect label="Condition" value={form.condition} onChange={set('condition')} placeholder="" options={CONDITION} />
-        <FormSelect label="Status" value={form.status} onChange={set('status')} placeholder="" options={STATUS} />
+        {formFields.map((key) => renderFieldControl(key))}
         <Field label="Foto aset" error={errors.photo} hint="JPG/PNG">
           <input type="file" accept="image/*" className="input py-1.5" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
         </Field>
-        <FormTextarea className="sm:col-span-2" label="Description" value={form.description} onChange={set('description')} />
       </form>
     </Modal>
   );
@@ -133,49 +403,52 @@ function AssetDetail({ asset, onClose }) {
   const [hist, setHist] = useState(null);
   useEffect(() => {
     setHist(null);
-    if (asset) api.get(`/assets/${asset.id}/history/`).then((r) => setHist(r.data)).catch(() => setHist({ maintenance: [], work_orders: [] }));
+    if (asset?.id) api.get(`/assets/${asset.id}/history/`).then((r) => setHist(r.data)).catch(() => setHist({ maintenance: [], work_orders: [] }));
   }, [asset]);
   if (!asset) return null;
-  const rows = [
-    ['Asset ID', asset.asset_id], ['Category', asset.category_name], ['Serial number', asset.serial_number], ['Warehouse', asset.warehouse_name],
-    ['Zone', asset.zone_name], ['Location detail', asset.location_detail], ['Purchase date', fmtDate(asset.purchase_date)], ['Condition', asset.condition_display],
-  ];
+
+  const entries = Object.entries(asset)
+    .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+    .map(([k, v]) => [formatFieldLabel(k), /_at$|At$/.test(k) ? fmtDateTime(v) : String(v)]);
+
   return (
-    <Modal open onClose={onClose} size="lg" title={asset.name}>
+    <Modal open onClose={onClose} size="lg" title={asset.name || asset.title || `Detail #${asset.id ?? ''}`}>
       <div className="space-y-6">
         <div className="flex flex-col gap-5 sm:flex-row">
-          <div className="flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-page sm:w-48">
-            {asset.photo ? <img src={asset.photo} alt={asset.name} className="h-full w-full object-cover" /> : <ImageIcon className="text-ink-muted" size={32} />}
+          <div className="flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-page sm:w-48 dark:bg-slate-800">
+            {asset.photo ? <img src={asset.photo} alt={asset.name || ''} className="h-full w-full object-cover" /> : <ImageIcon className="text-ink-muted" size={32} />}
           </div>
           <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3">
-            {rows.map(([k, v]) => (
+            {entries.map(([k, v]) => (
               <div key={k}>
-                <dt className="text-[11px] uppercase tracking-wide text-ink-muted">{k}</dt>
-                <dd className="text-sm">{v || '-'}</dd>
+                <dt className="text-[11px] uppercase tracking-wide text-ink-muted dark:text-slate-400">{k}</dt>
+                <dd className="text-sm break-all">{v || '-'}</dd>
               </div>
             ))}
-            <div>
-              <dt className="text-[11px] uppercase tracking-wide text-ink-muted">Status</dt>
-              <dd className="mt-0.5"><StatusBadge status={asset.status} /></dd>
-            </div>
           </dl>
         </div>
-        {asset.description && <p className="text-sm text-ink-soft">{asset.description}</p>}
-        <div>
-          <p className="mb-2 text-sm font-semibold">Riwayat maintenance</p>
-          {!hist ? <Spinner /> : hist.maintenance.length === 0 ? <p className="text-sm text-ink-muted">Belum ada riwayat maintenance.</p> : (
-            <ul className="divide-y divide-ink-line rounded-lg border border-ink-line text-sm">
-              {hist.maintenance.slice(0, 15).map((h) => (
-                <li key={h.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-                  <span className="w-24 text-ink-muted">{fmtDate(h.date)}</span>
-                  <span className="capitalize">{h.type}</span>
-                  <span className="flex-1 truncate text-ink-soft">{h.notes}</span>
-                  <span className="text-xs text-ink-muted">{h.work_order} {h.performed_by && `- ${h.performed_by}`}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {asset.description && <p className="text-sm text-ink-soft dark:text-slate-300">{asset.description}</p>}
+        {asset?.id && (
+          <div>
+            <p className="mb-2 text-sm font-semibold">Riwayat maintenance</p>
+            {!hist ? (
+              <Spinner />
+            ) : !hist.maintenance?.length ? (
+              <p className="text-sm text-ink-muted">Belum ada riwayat maintenance.</p>
+            ) : (
+              <ul className="divide-y divide-ink-line rounded-lg border border-ink-line text-sm dark:divide-slate-800 dark:border-slate-800">
+                {hist.maintenance.slice(0, 15).map((h) => (
+                  <li key={h.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
+                    <span className="w-24 text-ink-muted">{fmtDate(h.date)}</span>
+                    <span className="capitalize">{h.type}</span>
+                    <span className="flex-1 truncate text-ink-soft">{h.notes}</span>
+                    <span className="text-xs text-ink-muted">{h.work_order} {h.performed_by && `- ${h.performed_by}`}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </Modal>
   );
@@ -184,6 +457,7 @@ function AssetDetail({ asset, onClose }) {
 export default function Assets() {
   const { user } = useAuth();
   const { warehouseId } = useFacility();
+  const { t } = useLanguage();
   const toast = useToast();
   const { categories } = useLookups(warehouseId);
   const [search, setSearch] = useState('');
@@ -215,57 +489,64 @@ export default function Assets() {
     }
   };
 
-  const columns = [
-    { key: 'asset_id', header: 'Asset ID', render: (r) => <span className="text-xs font-medium">{r.asset_id}</span> },
-    { key: 'name', header: 'Name', render: (r) => (
-      <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-page">
-          {r.photo ? <img src={r.photo} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={16} className="text-ink-muted" />}
-        </span>
-        <div>
-          <p className="font-medium">{r.name}</p>
-          <p className="text-xs text-ink-muted">{r.serial_number || '-'}</p>
-        </div>
-      </div>
-    ) },
-    { key: 'category_name', header: 'Category' },
-    { key: 'zone_name', header: 'Location', render: (r) => [r.zone_name, r.location_detail].filter(Boolean).join(' / ') || '-' },
-    { key: 'purchase_date', header: 'Purchased', render: (r) => fmtDate(r.purchase_date) },
-    { key: 'condition_display', header: 'Condition' },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-    { key: 'action', header: 'Action', className: 'text-right', render: (r) => (
-      <div className="flex justify-end gap-1">
-        <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setViewing(r)} aria-label="Detail"><Eye size={16} /></button>
-        {canEdit && <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>}
-        {canDelete && <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>}
-      </div>
-    ) },
-  ];
+  const apiKeys = useMemo(() => collectApiKeys(results), [results]);
+
+  const columns = useMemo(() => {
+    const dynamicCols = apiKeys.map((key, idx) => ({
+      key: `col_${idx}_${key}`,
+      header: formatFieldLabel(key),
+      render: (r) => renderAnyValue(key, r?.[key], r),
+    }));
+
+    return [
+      ...dynamicCols,
+      {
+        key: '__action_col__',
+        header: 'Action',
+        className: 'text-right whitespace-nowrap',
+        render: (r) => (
+          <div className="flex justify-end gap-1">
+            <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setViewing(r)} aria-label="Detail"><Eye size={16} /></button>
+            {canEdit && r?.id !== undefined && <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>}
+            {canDelete && r?.id !== undefined && <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>}
+          </div>
+        ),
+      },
+    ];
+  }, [apiKeys, canEdit, canDelete]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Assets</h1>
-          <p className="mt-1 text-sm text-ink-soft">Daftar seluruh aset warehouse, kondisi, dan riwayat maintenance.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-ink dark:text-slate-100">{t('assetsTitle', 'Assets')}</h1>
+          <p className="mt-1 text-sm text-ink-soft dark:text-slate-400">{t('assetsSubtitle', 'Daftar seluruh aset warehouse, kondisi, dan riwayat maintenance.')}</p>
         </div>
-        {canEdit && <button className="btn-primary" onClick={() => setEditing(null)}><Plus size={16} /> Tambah aset</button>}
+        {canEdit && <button className="btn-primary" onClick={() => setEditing(null)}><Plus size={16} /> {t('addAsset', 'Tambah aset')}</button>}
       </div>
 
       <section className="card">
         <div className="flex flex-wrap items-center gap-2 p-4">
-          <SearchInput value={search} onChange={reset(setSearch)} placeholder="Cari nama, ID, serial number..." className="w-full sm:w-72" />
-          <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS} placeholder="All status" />
-          <FilterDropdown value={category} onChange={reset(setCategory)} options={categories.map((c) => ({ value: c.id, label: c.name }))} placeholder="All categories" />
-          <FilterDropdown value={condition} onChange={reset(setCondition)} options={CONDITION} placeholder="All conditions" />
+          <SearchInput value={search} onChange={reset(setSearch)} placeholder={t('searchAssets', 'Cari nama, ID, serial number...')} className="w-full sm:w-72" />
+          <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS} placeholder={t('allStatus', 'All status')} />
+          <FilterDropdown value={category} onChange={reset(setCategory)} options={categories.map((c) => ({ value: c.id, label: c.name }))} placeholder={t('allCategories', 'All categories')} />
+          <FilterDropdown value={condition} onChange={reset(setCondition)} options={CONDITION} placeholder={t('allConditions', 'All conditions')} />
         </div>
-        <DataTable columns={columns} rows={results} loading={loading} error={error} empty="Belum ada aset." />
+        <DragScrollTableWrapper>
+          <DataTable columns={columns} rows={results} loading={loading} error={error} empty="Belum ada aset." />
+        </DragScrollTableWrapper>
         <Pagination page={page} pageSize={10} count={count} onChange={setPage} />
       </section>
 
-      <AssetForm open={editing !== undefined} asset={editing} onClose={() => setEditing(undefined)} />
+      <AssetForm
+        open={editing !== undefined}
+        asset={editing}
+        sampleItem={results?.[0] || null}
+        tableKeys={apiKeys}
+        onClose={() => setEditing(undefined)}
+      />
       <AssetDetail asset={viewing} onClose={() => setViewing(null)} />
-      <ConfirmDialog open={!!deleting} message={`Hapus aset ${deleting?.asset_id} - ${deleting?.name}? Riwayat maintenance aset ini juga akan terhapus.`} onClose={() => setDeleting(null)} onConfirm={remove} busy={busy} />
+      <ConfirmDialog open={!!deleting} message={`Hapus aset ${deleting?.asset_id || deleting?.name || deleting?.id}? Riwayat maintenance aset ini juga akan terhapus.`} onClose={() => setDeleting(null)} onConfirm={remove} busy={busy} />
     </div>
   );
 }

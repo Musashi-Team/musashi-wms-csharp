@@ -3,14 +3,32 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --color-page: 245 246 248;      /* #F5F6F8 */
+    --color-card: 255 255 255;      /* #FFFFFF */
+    --color-ink: 31 36 48;          /* #1F2430 */
+    --color-ink-soft: 91 98 112;    /* #5B6270 */
+    --color-ink-muted: 138 145 160; /* #8A91A0 */
+    --color-ink-line: 231 233 238;  /* #E7E9EE */
+  }
+
+  .dark {
+    --color-page: 11 15 25;         /* #0B0F19 (deep slate) */
+    --color-card: 15 23 42;         /* #0F172A (slate-900) */
+    --color-ink: 241 245 249;       /* #F1F5F9 (slate-100) */
+    --color-ink-soft: 148 163 184;  /* #94A3B8 (slate-400) */
+    --color-ink-muted: 100 116 139; /* #64748B (slate-500) */
+    --color-ink-line: 30 41 59;     /* #1E293B (slate-800) */
+  }
+
   body {
-    @apply bg-page font-sans text-ink antialiased;
+    @apply bg-page font-sans text-ink antialiased transition-colors duration-150;
   }
 }
 
 @layer components {
   .card {
-    @apply rounded-card border border-ink-line bg-white shadow-card;
+    @apply rounded-card border border-ink-line bg-card shadow-card dark:shadow-none;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
@@ -19,18 +37,18 @@
     @apply btn bg-brand-500 text-white hover:bg-brand-600;
   }
   .btn-outline {
-    @apply btn border border-ink-line bg-white text-ink hover:bg-page;
+    @apply btn border border-ink-line bg-card text-ink hover:bg-page;
   }
   .btn-danger {
-    @apply btn bg-white text-brand-600 border border-brand-200 hover:bg-brand-50;
+    @apply btn border border-brand-200 bg-card text-brand-600 hover:bg-brand-50 dark:border-brand-800 dark:text-brand-300 dark:hover:bg-brand-950/40;
   }
   .input {
-    @apply w-full rounded-lg border border-ink-line bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100;
+    @apply w-full rounded-lg border border-ink-line bg-card px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900/40;
   }
   .th {
     @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-muted;
   }
   .td {
-    @apply px-4 py-3 text-sm;
+    @apply px-4 py-3 text-sm text-ink;
   }
 }

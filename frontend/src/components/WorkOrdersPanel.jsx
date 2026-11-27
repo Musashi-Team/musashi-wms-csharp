@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ArrowRight, Eye, MoreHorizontal, Pencil, Plus, Tras
 import api, { errMsg, notifyChange } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import { can } from '../utils/permissions';
@@ -20,6 +21,7 @@ import WorkOrderForm, { PRIORITY_OPTIONS, STATUS_OPTIONS } from './WorkOrderForm
 export default function WorkOrdersPanel({ compact = false, counts }) {
   const { user } = useAuth();
   const { warehouseId } = useFacility();
+  const { t } = useLanguage();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -133,34 +135,34 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   ];
 
   const tabs = [
-    { id: 'all', label: 'All orders' },
-    { id: 'overdue', label: 'Overdue', n: counts?.overdue },
-    { id: 'due_today', label: 'Due today', n: counts?.due_today },
+    { id: 'all', label: t('allOrdersTab', 'All orders') },
+    { id: 'overdue', label: t('overdueTab', 'Overdue'), n: counts?.overdue },
+    { id: 'due_today', label: t('dueTodayTab', 'Due today'), n: counts?.due_today },
   ];
 
   return (
     <section className="card">
       <div className="flex flex-wrap items-start justify-between gap-3 p-5">
         <div>
-          <h3 className="text-base font-semibold">{compact ? 'Priority work orders' : 'All work orders'}</h3>
-          <p className="text-sm text-ink-soft">{compact ? 'Keep upcoming and urgent tasks on track.' : 'Kelola, tugaskan, dan pantau semua pekerjaan maintenance.'}</p>
+          <h3 className="text-base font-semibold">{compact ? t('priorityWorkOrders', 'Priority work orders') : t('allWorkOrders', 'All work orders')}</h3>
+          <p className="text-sm text-ink-soft">{compact ? t('priorityWorkOrdersDesc', 'Keep upcoming and urgent tasks on track.') : t('allWorkOrdersDesc', 'Manage, assign, and track all maintenance tasks.')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-ink-line bg-page p-0.5 text-xs font-medium">
             {tabs.map((t) => (
-              <button key={t.id} onClick={() => { setTab(t.id); setPage(1); }} className={`rounded-md px-3 py-1.5 ${tab === t.id ? 'bg-white text-ink shadow-sm' : 'text-ink-soft'}`}>
+              <button key={t.id} onClick={() => { setTab(t.id); setPage(1); }} className={`rounded-md px-3 py-1.5 ${tab === t.id ? 'bg-card text-ink shadow-sm' : 'text-ink-soft'}`}>
                 {t.label} {t.n !== undefined && <span className="ml-1 text-ink-muted">{t.n}</span>}
               </button>
             ))}
           </div>
           {compact ? (
             <Link to="/work-orders" className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
-              View all orders <ArrowRight size={14} />
+              {t('viewAllOrders', 'View all orders')} <ArrowRight size={14} />
             </Link>
           ) : (
             canCreate && (
               <button className="btn-primary" onClick={() => setEditing(null)}>
-                <Plus size={16} /> Create work order
+                <Plus size={16} /> {t('createWorkOrder', 'Create work order')}
               </button>
             )
           )}
@@ -168,12 +170,12 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-ink-line px-5 py-3">
-        <SearchInput value={search} onChange={onSearch} placeholder="Search work order..." className="w-full sm:w-64" />
-        {tab === 'all' && <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS_OPTIONS} placeholder="All status" />}
-        <FilterDropdown value={priority} onChange={reset(setPriority)} options={PRIORITY_OPTIONS} placeholder="All priority" />
+        <SearchInput value={search} onChange={onSearch} placeholder={t('searchWorkOrder', 'Search work order...')} className="w-full sm:w-64" />
+        {tab === 'all' && <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS_OPTIONS} placeholder={t('allStatus', 'All status')} />}
+        <FilterDropdown value={priority} onChange={reset(setPriority)} options={PRIORITY_OPTIONS} placeholder={t('allPriority', 'All priority')} />
       </div>
 
-      <DataTable columns={columns} rows={results} loading={loading} error={error} empty="Tidak ada work order yang sesuai." />
+      <DataTable columns={columns} rows={results} loading={loading} error={error} empty={t('noWorkOrdersMatch', 'Tidak ada work order yang sesuai.')} />
       <Pagination page={page} pageSize={pageSize} count={count} onChange={setPage} />
 
       <WorkOrderDetail workOrderId={detailId} onClose={() => setDetailId(null)} />

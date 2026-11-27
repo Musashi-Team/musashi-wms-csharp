@@ -3,6 +3,8 @@ import Layout from './components/Layout';
 import { Spinner } from './components/ui';
 import { useAuth } from './context/AuthContext';
 import { FacilityProvider } from './context/FacilityContext';
+import { LanguageProvider } from './context/LanguageContext';
+import { ThemeProvider } from './context/ThemeContext';
 import Assets from './pages/Assets';
 import Dashboard from './pages/Dashboard';
 import Help from './pages/Help';
@@ -17,7 +19,7 @@ function ProtectedRoutes() {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-page text-ink dark:bg-slate-950 dark:text-slate-100">
         <Spinner />
       </div>
     );
@@ -32,19 +34,23 @@ function ProtectedRoutes() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route element={<ProtectedRoutes />}>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/assets" element={<Assets />} />
-        <Route path="/work-orders" element={<WorkOrders />} />
-        <Route path="/maintenance" element={<Maintenance />} />
-        <Route path="/inventory" element={<Inventory />} />
-        <Route path="/reports" element={<Reports />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="/help" element={<Help />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <ThemeProvider>
+      <LanguageProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route element={<ProtectedRoutes />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/assets" element={<Assets />} />
+            <Route path="/work-orders" element={<WorkOrders />} />
+            <Route path="/maintenance" element={<Maintenance />} />
+            <Route path="/inventory" element={<Inventory />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/help" element={<Help />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }
