@@ -23,19 +23,18 @@ const CONDITION = [
   { value: 'poor', label: 'Poor' },
 ];
 
-const DEFAULT_FORM_KEYS = [
-  'name',
-  'category',
-  'serial_number',
-  'zone',
-  'location_detail',
-  'purchase_date',
-  'condition',
-  'status',
-  'description',
-];
-
-const NON_INPUT_KEYS = new Set(['id', 'created_at', 'updated_at', 'createdAt', 'updatedAt', 'photo']);
+const READONLY_OR_SYSTEM_KEYS = new Set([
+  'id',
+  'created_at',
+  'updated_at',
+  'createdAt',
+  'updatedAt',
+  'category_name',
+  'warehouse_name',
+  'zone_name',
+  'condition_display',
+  'status_display',
+]);
 
 function formatFieldLabel(key) {
   return String(key || '')
@@ -74,7 +73,7 @@ function renderAnyValue(key, val, row) {
     return <span className="whitespace-nowrap font-medium">{val}</span>;
   }
   if (typeof val === 'string') {
-    if ((key === 'photo' || key === 'avatar' || key === 'image') && /^https?:\/\//i.test(val)) {
+    if ((key === 'photo' || key === 'avatar' || key === 'image' || key === 'logo') && /^https?:\/\//i.test(val)) {
       return (
         <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded bg-page dark:bg-slate-800">
           <img src={val} alt={row?.name || row?.title || ''} className="h-full w-full object-cover" />
@@ -160,7 +159,7 @@ function DragScrollTableWrapper({ children }) {
   );
 }
 
-function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
+function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
   const { warehouseId } = useFacility();
   const toast = useToast();
   const { zones, categories, reloadLookups } = useLookups(warehouseId);
@@ -170,23 +169,17 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
   const [saving, setSaving] = useState(false);
   const [newCat, setNewCat] = useState('');
 
-  // Susun daftar input mengikuti kolom API/tabel yang aktif (atau default jika tabel masih kosong)
+  // Hanya buat input dari field yang memang ada di data API
   const formFields = useMemo(() => {
     const source = asset || sampleItem || {};
-    const rawKeys = tableKeys.length > 0 ? tableKeys : DEFAULT_FORM_KEYS;
-
-    const filtered = rawKeys.filter((k) => {
-      if (!k || k === '__action_col__' || NON_INPUT_KEYS.has(k)) return false;
+    return apiKeys.filter((k) => {
+      if (!k || k === '__action_col__' || READONLY_OR_SYSTEM_KEYS.has(k)) return false;
       if (k in source && typeof source[k] === 'object' && source[k] !== null) return false;
       return true;
     });
+  }, [asset, sampleItem, apiKeys]);
 
-    // Pastikan minimal ada field name bila tabel tidak memiliki kolom tersebut
-    if (!filtered.includes('name')) {
-      filtered.unshift('name');
-    }
-    return filtered;
-  }, [asset, sampleItem, tableKeys]);
+  const hasPhotoField = useMemo(() => apiKeys.includes('photo'), [apiKeys]);
 
   useEffect(() => {
     if (!open) return;
@@ -198,10 +191,6 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
     for (const key of formFields) {
       if (asset && key in asset) {
         nextForm[key] = asset[key] ?? '';
-      } else if (key === 'condition') {
-        nextForm[key] = 'good';
-      } else if (key === 'status') {
-        nextForm[key] = 'operational';
       } else {
         nextForm[key] = '';
       }
@@ -226,21 +215,29 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!String(form.name || '').trim()) {
+    if ('name' in form && !String(form.name || '').trim()) {
       setErrors({ name: 'Nama aset wajib diisi.' });
       return;
     }
+
     const fd = new FormData();
-    Object.entries({ ...form, warehouse: asset ? asset.warehouse : warehouseId }).forEach(([k, v]) => {
+    const payloadEntries = { ...form };
+    if (!('warehouse' in payloadEntries) && warehouseId) {
+      payloadEntries.warehouse = asset ? asset.warehouse : warehouseId;
+    }
+
+    Object.entries(payloadEntries).forEach(([k, v]) => {
       if (v !== '' && v !== null && v !== undefined) fd.append(k, v);
     });
+
     if (asset) {
       ['category', 'zone', 'purchase_date'].forEach((k) => k in form && form[k] === '' && fd.append(k, ''));
     }
-    if (photo) fd.append('photo', photo);
+    if (photo && hasPhotoField) fd.append('photo', photo);
+
     setSaving(true);
     try {
-      if (asset) await api.patch(`/assets/${asset.id}/`, fd);
+      if (asset?.id !== undefined) await api.patch(`/assets/${asset.id}/`, fd);
       else await api.post('/assets/', fd);
       toast.success(asset ? 'Aset diperbarui.' : 'Aset ditambahkan.');
       notifyChange();
@@ -272,7 +269,7 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
       );
     }
 
-    if (key === 'category' || key === 'category_name') {
+    if (key === 'category') {
       return (
         <div key={key}>
           <FormSelect
@@ -297,7 +294,7 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
       );
     }
 
-    if (key === 'zone' || key === 'zone_name') {
+    if (key === 'zone') {
       return (
         <FormSelect
           key={key}
@@ -310,14 +307,13 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
       );
     }
 
-    if (key === 'condition' || key === 'condition_display') {
+    if (key === 'condition') {
       return (
         <FormSelect
           key={key}
           label={label}
           value={val}
           onChange={set(key)}
-          placeholder=""
           options={CONDITION}
         />
       );
@@ -330,7 +326,6 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
           label={label}
           value={val}
           onChange={set(key)}
-          placeholder=""
           options={STATUS}
         />
       );
@@ -379,27 +374,33 @@ function AssetForm({ open, asset, sampleItem, tableKeys = [], onClose }) {
       open={open}
       onClose={onClose}
       size="lg"
-      title={asset ? `Edit ${asset.asset_id || asset.name || asset.id}` : 'Tambah aset baru'}
+      title={asset ? `Edit ${asset.asset_id || asset.name || asset.id || ''}` : 'Tambah aset baru'}
       footer={
         <>
           <button className="btn-outline" onClick={onClose}>Batal</button>
-          <button type="submit" form="asset-form" className="btn-primary" disabled={saving}>
+          <button type="submit" form="asset-form" className="btn-primary" disabled={saving || formFields.length === 0}>
             {saving && <Loader2 size={16} className="animate-spin" />} Simpan
           </button>
         </>
       }
     >
-      <form id="asset-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-        {formFields.map((key) => renderFieldControl(key))}
-        <Field label="Foto aset" error={errors.photo} hint="JPG/PNG">
-          <input type="file" accept="image/*" className="input py-1.5" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
-        </Field>
-      </form>
+      {formFields.length === 0 ? (
+        <p className="text-sm text-ink-muted">Belum ada field data API yang tersedia untuk form.</p>
+      ) : (
+        <form id="asset-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+          {formFields.map((key) => renderFieldControl(key))}
+          {hasPhotoField && (
+            <Field label="Foto aset" error={errors.photo} hint="JPG/PNG">
+              <input type="file" accept="image/*" className="input py-1.5" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
+            </Field>
+          )}
+        </form>
+      )}
     </Modal>
   );
 }
 
-function AssetDetail({ asset, onClose }) {
+function AssetDetail({ asset, apiKeys = [], onClose }) {
   const [hist, setHist] = useState(null);
   useEffect(() => {
     setHist(null);
@@ -407,17 +408,23 @@ function AssetDetail({ asset, onClose }) {
   }, [asset]);
   if (!asset) return null;
 
-  const entries = Object.entries(asset)
-    .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
-    .map(([k, v]) => [formatFieldLabel(k), /_at$|At$/.test(k) ? fmtDateTime(v) : String(v)]);
+  const keysToShow = apiKeys.length > 0 ? apiKeys : Object.keys(asset);
+  const entries = keysToShow
+    .filter((k) => {
+      const v = asset[k];
+      return v !== null && v !== undefined && typeof v !== 'object';
+    })
+    .map((k) => [formatFieldLabel(k), /_at$|At$/.test(k) ? fmtDateTime(asset[k]) : String(asset[k])]);
 
   return (
     <Modal open onClose={onClose} size="lg" title={asset.name || asset.title || `Detail #${asset.id ?? ''}`}>
       <div className="space-y-6">
         <div className="flex flex-col gap-5 sm:flex-row">
-          <div className="flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-page sm:w-48 dark:bg-slate-800">
-            {asset.photo ? <img src={asset.photo} alt={asset.name || ''} className="h-full w-full object-cover" /> : <ImageIcon className="text-ink-muted" size={32} />}
-          </div>
+          {(asset.photo || asset.logo) && (
+            <div className="flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-page sm:w-48 dark:bg-slate-800">
+              <img src={asset.photo || asset.logo} alt={asset.name || ''} className="h-full w-full object-cover" />
+            </div>
+          )}
           <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3">
             {entries.map(([k, v]) => (
               <div key={k}>
@@ -542,10 +549,10 @@ export default function Assets() {
         open={editing !== undefined}
         asset={editing}
         sampleItem={results?.[0] || null}
-        tableKeys={apiKeys}
+        apiKeys={apiKeys}
         onClose={() => setEditing(undefined)}
       />
-      <AssetDetail asset={viewing} onClose={() => setViewing(null)} />
+      <AssetDetail asset={viewing} apiKeys={apiKeys} onClose={() => setViewing(null)} />
       <ConfirmDialog open={!!deleting} message={`Hapus aset ${deleting?.asset_id || deleting?.name || deleting?.id}? Riwayat maintenance aset ini juga akan terhapus.`} onClose={() => setDeleting(null)} onConfirm={remove} busy={busy} />
     </div>
   );

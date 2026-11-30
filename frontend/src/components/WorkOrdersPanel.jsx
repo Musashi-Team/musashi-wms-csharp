@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowRight, Eye, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowRight, CheckCircle2, Eye, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import api, { errMsg, notifyChange } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
@@ -14,9 +14,9 @@ import WorkOrderDetail from './WorkOrderDetail';
 import WorkOrderForm, { PRIORITY_OPTIONS, STATUS_OPTIONS } from './WorkOrderForm';
 
 /**
- * Panel tabel work order.
- * compact=true  -> versi dashboard ("Priority work orders", hanya WO aktif, 5 baris)
- * compact=false -> halaman Work Orders (semua fitur CRUD)
+ * Panel tabel Request PO.
+ * compact=true  -> versi dashboard ("Priority Request PO", hanya PO aktif, 5 baris)
+ * compact=false -> halaman Request PO (semua fitur CRUD)
  */
 export default function WorkOrdersPanel({ compact = false, counts }) {
   const { user } = useAuth();
@@ -59,6 +59,8 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   });
 
   const canCreate = can(user, 'workOrders');
+  const canApprove = can(user, 'workOrderApprove');
+
   const reset = (fn) => (v) => {
     fn(v);
     setPage(1);
@@ -70,11 +72,24 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     if (!compact) setSearchParams(v ? { search: v } : {});
   };
 
+  const approveOrder = async (row) => {
+    setBusy(true);
+    try {
+      await api.patch(`/work-orders/${row.id}/`, { status: 'approved' });
+      toast.success(`Request PO ${row.wo_number} berhasil di-approve.`);
+      notifyChange();
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const confirmDelete = async () => {
     setBusy(true);
     try {
       await api.delete(`/work-orders/${deleting.id}/`);
-      toast.success(`${deleting.wo_number} dihapus.`);
+      toast.success(`Request PO ${deleting.wo_number} dihapus.`);
       setDeleting(null);
       notifyChange();
     } catch (e) {
@@ -91,7 +106,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   );
 
   const columns = [
-    { key: 'wo_number', header: compact ? 'Work order / Asset' : 'ID', render: (r) => (
+    { key: 'wo_number', header: compact ? 'Request PO / Asset' : 'PO ID', render: (r) => (
       compact ? (
         <div className="flex items-center gap-3">
           <span className="w-14 shrink-0 text-xs text-ink-muted">{r.wo_number}</span>
@@ -102,7 +117,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
         </div>
       ) : <span className="text-xs font-medium">{r.wo_number}</span>
     ) },
-    ...(compact ? [] : [{ key: 'title', header: 'Work order / Asset', render: (r) => (
+    ...(compact ? [] : [{ key: 'title', header: 'Request PO / Asset', render: (r) => (
       <div>
         <p className="font-medium">{r.title}</p>
         <p className="text-xs text-ink-muted">{r.asset_name || '-'}</p>
@@ -121,6 +136,17 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
           </button>
         ) : (
           <>
+            {canApprove && r.status === 'open' && (
+              <button
+                className="rounded p-1.5 text-emerald-600 hover:bg-page"
+                onClick={() => approveOrder(r)}
+                disabled={busy}
+                title="Approve Request PO"
+                aria-label="Approve Request PO"
+              >
+                <CheckCircle2 size={16} />
+              </button>
+            )}
             <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setDetailId(r.id)} aria-label="View detail"><Eye size={16} /></button>
             {canCreate && (
               <>
@@ -135,7 +161,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   ];
 
   const tabs = [
-    { id: 'all', label: t('allOrdersTab', 'All orders') },
+    { id: 'all', label: t('allRequestPoTab', 'All Request PO') },
     { id: 'overdue', label: t('overdueTab', 'Overdue'), n: counts?.overdue },
     { id: 'due_today', label: t('dueTodayTab', 'Due today'), n: counts?.due_today },
   ];
@@ -144,25 +170,25 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     <section className="card">
       <div className="flex flex-wrap items-start justify-between gap-3 p-5">
         <div>
-          <h3 className="text-base font-semibold">{compact ? t('priorityWorkOrders', 'Priority work orders') : t('allWorkOrders', 'All work orders')}</h3>
-          <p className="text-sm text-ink-soft">{compact ? t('priorityWorkOrdersDesc', 'Keep upcoming and urgent tasks on track.') : t('allWorkOrdersDesc', 'Manage, assign, and track all maintenance tasks.')}</p>
+          <h3 className="text-base font-semibold">{compact ? t('priorityRequestPo', 'Priority Request PO') : t('allRequestPo', 'All Request PO')}</h3>
+          <p className="text-sm text-ink-soft">{compact ? t('priorityRequestPoDesc', 'Keep upcoming and urgent Request PO on track.') : t('allRequestPoDesc', 'Manage, approve, and track all Request PO.')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-ink-line bg-page p-0.5 text-xs font-medium">
-            {tabs.map((t) => (
-              <button key={t.id} onClick={() => { setTab(t.id); setPage(1); }} className={`rounded-md px-3 py-1.5 ${tab === t.id ? 'bg-card text-ink shadow-sm' : 'text-ink-soft'}`}>
-                {t.label} {t.n !== undefined && <span className="ml-1 text-ink-muted">{t.n}</span>}
+            {tabs.map((item) => (
+              <button key={item.id} onClick={() => { setTab(item.id); setPage(1); }} className={`rounded-md px-3 py-1.5 ${tab === item.id ? 'bg-card text-ink shadow-sm' : 'text-ink-soft'}`}>
+                {item.label} {item.n !== undefined && <span className="ml-1 text-ink-muted">{item.n}</span>}
               </button>
             ))}
           </div>
           {compact ? (
             <Link to="/work-orders" className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
-              {t('viewAllOrders', 'View all orders')} <ArrowRight size={14} />
+              {t('viewAllRequestPo', 'View all Request PO')} <ArrowRight size={14} />
             </Link>
           ) : (
             canCreate && (
               <button className="btn-primary" onClick={() => setEditing(null)}>
-                <Plus size={16} /> {t('createWorkOrder', 'Create work order')}
+                <Plus size={16} /> {t('createRequestPo', 'Create Request PO')}
               </button>
             )
           )}
@@ -170,17 +196,17 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-ink-line px-5 py-3">
-        <SearchInput value={search} onChange={onSearch} placeholder={t('searchWorkOrder', 'Search work order...')} className="w-full sm:w-64" />
+        <SearchInput value={search} onChange={onSearch} placeholder={t('searchRequestPo', 'Search Request PO...')} className="w-full sm:w-64" />
         {tab === 'all' && <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS_OPTIONS} placeholder={t('allStatus', 'All status')} />}
         <FilterDropdown value={priority} onChange={reset(setPriority)} options={PRIORITY_OPTIONS} placeholder={t('allPriority', 'All priority')} />
       </div>
 
-      <DataTable columns={columns} rows={results} loading={loading} error={error} empty={t('noWorkOrdersMatch', 'Tidak ada work order yang sesuai.')} />
+      <DataTable columns={columns} rows={results} loading={loading} error={error} empty={t('noRequestPoMatch', 'Tidak ada Request PO yang sesuai.')} />
       <Pagination page={page} pageSize={pageSize} count={count} onChange={setPage} />
 
       <WorkOrderDetail workOrderId={detailId} onClose={() => setDetailId(null)} />
       <WorkOrderForm open={editing !== undefined} workOrder={editing} onClose={() => setEditing(undefined)} />
-      <ConfirmDialog open={!!deleting} message={`Hapus ${deleting?.wo_number} - ${deleting?.title}? Tindakan ini tidak dapat dibatalkan.`} onClose={() => setDeleting(null)} onConfirm={confirmDelete} busy={busy} />
+      <ConfirmDialog open={!!deleting} message={`Hapus Request PO ${deleting?.wo_number} - ${deleting?.title}? Tindakan ini tidak dapat dibatalkan.`} onClose={() => setDeleting(null)} onConfirm={confirmDelete} busy={busy} />
     </section>
   );
 }

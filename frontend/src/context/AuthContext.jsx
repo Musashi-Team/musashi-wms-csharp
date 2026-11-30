@@ -8,7 +8,6 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Saat aplikasi dibuka: jika ada refresh token, pulihkan sesi.
   useEffect(() => {
     let active = true;
     (async () => {
@@ -28,7 +27,6 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Dipicu interceptor saat refresh gagal (sesi habis)
   useEffect(() => {
     const onLogout = () => setUser(null);
     window.addEventListener('wms:logout', onLogout);

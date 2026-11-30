@@ -89,7 +89,7 @@ export default function Sidebar({ open, onClose, activeWorkOrders }) {
   const MAIN = [
     { to: '/', label: t('dashboard', 'Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/assets', label: t('assets', 'Assets'), icon: Box },
-    { to: '/work-orders', label: t('workOrders', 'Work Orders'), icon: Wrench, badge: true },
+    { to: '/work-orders', label: t('requestPo', 'Request PO'), icon: Wrench, badge: true },
     { to: '/maintenance', label: t('maintenance', 'Maintenance Plan'), icon: CalendarClock },
     { to: '/inventory', label: t('inventory', 'Inventory'), icon: Package },
     { to: '/reports', label: t('reports', 'Reports'), icon: BarChart3 },

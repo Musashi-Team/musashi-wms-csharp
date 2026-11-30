@@ -6,8 +6,12 @@ export default function WorkOrders() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">{t('workOrdersTitle', 'Work orders')}</h1>
-        <p className="mt-1 text-sm text-ink-soft">{t('workOrdersSubtitle', 'Create, assign, and track maintenance work in this warehouse.')}</p>
+        <h1 className="text-2xl font-bold tracking-tight text-ink">
+          {t('preOrdersTitle', 'Request Pre-Order')}
+        </h1>
+        <p className="mt-1 text-sm text-ink-soft">
+          {t('preOrdersSubtitle', 'Create, assign, and track pre-orders in this warehouse.')}
+        </p>
       </div>
       <WorkOrdersPanel />
     </div>

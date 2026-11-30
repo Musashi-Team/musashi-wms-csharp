@@ -20,6 +20,10 @@ const ROUTE_KEYS = {
   '/help': 'help',
 };
 
+const ROUTE_FALLBACKS = {
+  '/work-orders': 'Request PO',
+};
+
 const LEVEL_DOT = { danger: 'bg-brand-500', warning: 'bg-amber-400', info: 'bg-blue-500' };
 
 function useOutsideClose(ref, onClose) {
@@ -157,7 +161,12 @@ export default function Navbar({ onMenu }) {
   const { lang, toggleLang, t } = useLanguage();
   const { dark, toggleTheme } = useTheme();
 
-  const pageTitle = ROUTE_KEYS[pathname] ? t(ROUTE_KEYS[pathname]) : t('brand', 'MUSASHI');
+  const pageTitle =
+    pathname === '/work-orders'
+      ? t('requestPo', 'Request PO')
+      : ROUTE_KEYS[pathname]
+        ? t(ROUTE_KEYS[pathname], ROUTE_FALLBACKS[pathname])
+        : t('brand', 'MUSASHI');
 
   const submit = (e) => {
     e.preventDefault();
@@ -181,7 +190,7 @@ export default function Navbar({ onMenu }) {
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
           <input
             className="input w-64 bg-page pl-9"
-            placeholder={t('searchPlaceholder', 'Search assets, work orders...')}
+            placeholder={t('searchPlaceholder', 'Search assets, Request PO...')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />

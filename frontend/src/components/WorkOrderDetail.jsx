@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
+import { CheckCircle2, FileText, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 import api, { errMsg, notifyChange } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -43,8 +43,13 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
     if (workOrderId) load();
   }, [workOrderId, load]);
 
-  // Teknisi hanya boleh mengubah WO yang ditugaskan kepadanya
+  const isSuperAdmin = can(user, 'workOrderApprove');
   const canUpdate = wo && can(user, 'workOrderUpdate') && (user.role !== 'technician' || wo.assigned_to === user.id);
+  const canApprove = wo && isSuperAdmin && wo.status === 'open';
+
+  const availableStatusOptions = STATUS_OPTIONS.filter(
+    (opt) => opt.value !== 'approved' || isSuperAdmin
+  );
 
   const patch = async (data, okMsg) => {
     setBusy(true);
@@ -88,7 +93,7 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
   };
 
   return (
-    <Modal open={!!workOrderId} onClose={onClose} size="lg" title={wo ? `${wo.wo_number} - ${wo.title}` : 'Work order'}>
+    <Modal open={!!workOrderId} onClose={onClose} size="lg" title={wo ? `${wo.wo_number} - ${wo.title}` : 'Request PO'}>
       {!wo ? (
         <div className="flex justify-center py-10">
           <Spinner />
@@ -108,17 +113,35 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
           </div>
           {wo.description && <Row label="Description">{wo.description}</Row>}
 
+          {canApprove && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+              <div>
+                <p className="text-sm font-semibold text-ink">Menunggu Persetujuan Super Admin</p>
+                <p className="text-xs text-ink-soft">Request PO ini berstatus Open dan siap untuk di-approve.</p>
+              </div>
+              <button
+                type="button"
+                className="btn-primary inline-flex items-center gap-1.5"
+                disabled={busy}
+                onClick={() => patch({ status: 'approved' }, 'Request PO berhasil di-approve.')}
+              >
+                {busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
+                Approve PO
+              </button>
+            </div>
+          )}
+
           {canUpdate && (
             <div className="rounded-lg bg-page p-4">
-              <p className="mb-3 text-sm font-semibold">Update pekerjaan</p>
+              <p className="mb-3 text-sm font-semibold">Update Request PO</p>
               <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-                <select className="input" value={wo.status} disabled={busy} onChange={(e) => patch({ status: e.target.value }, 'Status diperbarui.')}>
-                  {STATUS_OPTIONS.map((o) => (
+                <select className="input" value={wo.status} disabled={busy} onChange={(e) => patch({ status: e.target.value }, 'Status Request PO diperbarui.')}>
+                  {availableStatusOptions.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
                 <div className="flex gap-2">
-                  <textarea className="input min-h-[40px] flex-1" placeholder="Catatan pekerjaan..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+                  <textarea className="input min-h-[40px] flex-1" placeholder="Catatan Request PO..." value={notes} onChange={(e) => setNotes(e.target.value)} />
                   <button className="btn-primary self-start" disabled={busy || notes === (wo.notes || '')} onClick={() => patch({ notes }, 'Catatan disimpan.')}>
                     Simpan
                   </button>

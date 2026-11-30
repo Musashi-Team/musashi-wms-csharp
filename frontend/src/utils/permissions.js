@@ -20,6 +20,7 @@ export const PERMS = {
   assetDelete: [SUPER, WH],
   workOrders: [SUPER, WH, SUP],
   workOrderUpdate: [SUPER, WH, SUP, TECH],
+  workOrderApprove: [SUPER],
   maintenance: [SUPER, WH, SUP],
   maintenanceComplete: [SUPER, WH, SUP, TECH],
   inventory: [SUPER, WH, STAFF],

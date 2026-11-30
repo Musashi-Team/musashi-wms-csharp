@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "+uac+oP8zxA=",
+  "dgSpecHash": "aeYGFNwpuh8=",
   "success": true,
-  "projectFilePath": "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\MusashiWms.Api.csproj",
+  "projectFilePath": "D:\\Project\\musashi-wms-csharp\\backend\\MusashiWms.Api.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\hammam\\.nuget\\packages\\closedxml\\0.104.2\\closedxml.0.104.2.nupkg.sha512",
     "C:\\Users\\hammam\\.nuget\\packages\\closedxml.parser\\1.2.0\\closedxml.parser.1.2.0.nupkg.sha512",
@@ -47,9 +47,9 @@
       "code": "NU1903",
       "level": "Warning",
       "message": "Package 'SQLitePCLRaw.lib.e_sqlite3' 2.1.11 has a known high severity vulnerability, https://github.com/advisories/GHSA-2m69-gcr7-jv3q",
-      "projectPath": "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\MusashiWms.Api.csproj",
+      "projectPath": "D:\\Project\\musashi-wms-csharp\\backend\\MusashiWms.Api.csproj",
       "warningLevel": 1,
-      "filePath": "D:\\Project\\musashi-wms-csharp\\backend-dotnet\\MusashiWms.Api.csproj",
+      "filePath": "D:\\Project\\musashi-wms-csharp\\backend\\MusashiWms.Api.csproj",
       "libraryId": "SQLitePCLRaw.lib.e_sqlite3",
       "targetGraphs": [
         "net10.0"
