@@ -10,10 +10,11 @@
 using System;
 using System.Reflection;
 
+[assembly: Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute("MusashiWms.Api-Local-Smtp")]
 [assembly: System.Reflection.AssemblyCompanyAttribute("MusashiWms.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c88be8b7921e09c0c4bb71e8878183f7cb28d02a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+84921374a9f550eb5b8fcb78dbdc0ce05ef72ff9")]
 [assembly: System.Reflection.AssemblyProductAttribute("MusashiWms.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MusashiWms.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

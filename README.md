@@ -273,23 +273,27 @@ Konfigurasi sumber data eksternal berada di `backend/appsettings.json`:
 
 Saat startup, backend mencoba memuat dan menyimpan data eksternal ke database. Status dan koleksi yang tersedia dapat diperiksa melalui endpoint external-data.
 
-### SMTP untuk approval WO/PO
+### SMTP untuk approval Request PO
 
-Konfigurasi SMTP dapat diset melalui environment variable:
+Host Gmail, port, dan SSL sudah dikonfigurasi di `backend/appsettings.json`. Alamat pengirim dan kredensial cukup disimpan satu kali melalui ASP.NET Core User Secrets:
 
 ```powershell
-$env:SupplierEmail__Smtp__Host = "smtp.gmail.com"
-$env:SupplierEmail__Smtp__Port = "587"
-$env:SupplierEmail__Smtp__From = "wms@example.com"
-$env:SupplierEmail__Smtp__Username = "wms@example.com"
-$env:SupplierEmail__Smtp__Password = "password-aplikasi"
-$env:SupplierEmail__Smtp__EnableSsl = "true"
+cd backend
+dotnet user-secrets set "SupplierEmail:Smtp:From" "alamat-gmail-anda@gmail.com"
+dotnet user-secrets set "SupplierEmail:Smtp:Username" "alamat-gmail-anda@gmail.com"
+dotnet user-secrets set "SupplierEmail:Smtp:Password" "app-password-gmail"
+```
 
+Gunakan **App Password Gmail**, bukan password login Gmail biasa. Aktifkan verifikasi 2 langkah pada akun Gmail, buat App Password, lalu masukkan nilainya pada perintah terakhir.
+
+Setelah disimpan, jalankan aplikasi seperti biasa:
+
+```powershell
 cd backend
 dotnet run
 ```
 
-Jangan menyimpan password SMTP atau secret JWT ke source control. Untuk deployment, ganti secret JWT pada `Jwt:SecretKey` dengan nilai acak yang kuat.
+Konfigurasi rahasia User Secrets hanya digunakan saat development. Jangan menyimpan password SMTP atau secret JWT ke source control. Untuk deployment, gunakan environment variable atau secret manager platform hosting.
 
 ### JWT
 

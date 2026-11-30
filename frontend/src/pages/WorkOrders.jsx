@@ -7,10 +7,10 @@ export default function WorkOrders() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink">
-          {t('preOrdersTitle', 'Request Pre-Order')}
+          {t('requestPoTitle', 'Request PO')}
         </h1>
         <p className="mt-1 text-sm text-ink-soft">
-          {t('preOrdersSubtitle', 'Create, assign, and track pre-orders in this warehouse.')}
+          {t('requestPoSubtitle', 'Create, review, and track purchase requests in this warehouse.')}
         </p>
       </div>
       <WorkOrdersPanel />

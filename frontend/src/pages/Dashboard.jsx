@@ -72,7 +72,7 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [items, setItems] = useState([]);
   const [movements, setMovements] = useState([]);
-  const [activity, setActivity] = useState([]);
+  const [requestPoActivity, setRequestPoActivity] = useState([]);
   const [period, setPeriod] = useState('weekly');
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -141,7 +141,7 @@ export default function Dashboard() {
       const { data } = await api.get('/dashboard/activity/', {
         params: { ...(warehouseId ? { warehouse: warehouseId } : {}), period },
       });
-      setActivity(Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []);
+      setRequestPoActivity(Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []);
     } catch (e) {
       notifyOnce('activity', errMsg(e));
     }
@@ -269,7 +269,7 @@ export default function Dashboard() {
 
   const month = new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short', year: 'numeric' });
   const assets = stats?.assets;
-  const wo = stats?.work_orders;
+  const requestPoStats = stats?.work_orders;
 
   return (
     <div className="space-y-6">
@@ -284,7 +284,7 @@ export default function Dashboard() {
           </span>
           {can(user, 'workOrders') && (
             <button className="btn-primary" onClick={() => setCreating(true)}>
-              <Plus size={16} /> {t('createWorkOrder', 'Create work order')}
+              <Plus size={16} /> {t('createRequestPo', 'Create Request PO')}
             </button>
           )}
         </div>
@@ -360,17 +360,17 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        {/* Maintenance activity */}
+        {/* Request PO activity */}
         <section className="card p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-ink">{t('maintenanceActivity', 'Maintenance activity')}</h3>
-              <p className="text-sm text-ink-soft">{t('workOrderActivity', 'Work order activity')} - {PERIOD_NOTE[period]}</p>
+              <h3 className="text-base font-semibold text-ink">{t('requestPoActivity', 'Request PO activity')}</h3>
+              <p className="text-sm text-ink-soft">{t('requestPoActivityDesc', 'Submitted vs completed Request PO')} - {PERIOD_NOTE[period]}</p>
             </div>
             <div className="flex items-center gap-4">
               <div className="hidden items-center gap-3 text-xs text-ink-soft sm:flex">
                 <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-brand-500" /> {t('completed', 'Completed')}</span>
-                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#94A3B8]" /> {t('created', 'Created')}</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#94A3B8]" /> {t('submitted', 'Submitted')}</span>
               </div>
               <select className="input w-auto py-1.5" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">
                 {PERIODS.map((p) => (
@@ -379,7 +379,17 @@ export default function Dashboard() {
               </select>
             </div>
           </div>
-          <div className="mt-4">{loading ? <div className="flex h-60 items-center justify-center"><Spinner /></div> : <ActivityChart data={activity} />}</div>
+          <div className="mt-4">
+            {loading ? (
+              <div className="flex h-60 items-center justify-center"><Spinner /></div>
+            ) : (
+              <ActivityChart
+                data={requestPoActivity}
+                completedLabel={t('completed', 'Completed')}
+                submittedLabel={t('submitted', 'Submitted')}
+              />
+            )}
+          </div>
         </section>
 
         {/* Asset health */}
@@ -412,7 +422,7 @@ export default function Dashboard() {
         </section>
       </div>
 
-      <WorkOrdersPanel compact counts={wo && { overdue: wo.overdue, due_today: wo.due_today }} />
+      <WorkOrdersPanel compact counts={requestPoStats && { overdue: requestPoStats.overdue, due_today: requestPoStats.due_today }} />
 
       <WorkOrderForm open={creating} onClose={() => setCreating(false)} />
     </div>

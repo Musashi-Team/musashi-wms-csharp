@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>MusashiWms.Api</RootNamespace>
+    <UserSecretsId>MusashiWms.Api-Local-Smtp</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

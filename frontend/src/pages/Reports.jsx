@@ -9,7 +9,7 @@ import { useToast } from '../context/ToastContext';
 const REPORTS = [
   { slug: 'assets', label: 'Asset Report', desc: 'Daftar aset, kondisi, dan status', dates: false },
   { slug: 'maintenance', label: 'Maintenance Report', desc: 'Riwayat maintenance per aset', dates: true },
-  { slug: 'work-orders', label: 'Work Order Report', desc: 'Seluruh work order dan statusnya', dates: true },
+  { slug: 'work-orders', label: 'Request PO Report', desc: 'Seluruh Request PO dan statusnya', dates: true },
   { slug: 'inventory', label: 'Inventory Report', desc: 'Posisi stok dan status re-order', dates: false },
   { slug: 'stock-movements', label: 'Stock Movement Report', desc: 'Stock in, out, dan adjustment', dates: true },
   { slug: 'asset-downtime', label: 'Asset Downtime Report', desc: 'Lama downtime dari WO corrective', dates: true },

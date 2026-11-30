@@ -125,7 +125,7 @@ public class ReportsController : ControllerBase
             WorkOrder.GetStatusDisplay(w.Status), w.DueDate.ToString("yyyy-MM-dd"),
             w.AssignedTo?.DisplayName ?? "", FmtDt(w.CompletedAt)
         }).ToList();
-        return ("Work Order Report", headers, rows);
+        return ("Request PO Report", headers, rows);
     }
 
     private async Task<(string, string[], List<object?[]>)> BuildInventoryReportAsync(int? warehouse)

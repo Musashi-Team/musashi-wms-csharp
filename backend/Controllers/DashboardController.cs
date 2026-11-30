@@ -81,7 +81,7 @@ public class DashboardController : ControllerBase
     private sealed class ActivityBucket
     {
         public string Label { get; set; } = string.Empty;
-        public int Created { get; set; }
+        public int Submitted { get; set; }
         public int Completed { get; set; }
     }
 
@@ -147,7 +147,7 @@ public class DashboardController : ControllerBase
         {
             var ck = keyFor(DateOnly.FromDateTime(TimeHelper.ToLocal(row.CreatedAt)));
             if (ck is not null && buckets.TryGetValue(ck, out var cb))
-                cb.Created++;
+                cb.Submitted++;
 
             if (row.CompletedAt.HasValue)
             {
@@ -160,7 +160,7 @@ public class DashboardController : ControllerBase
         return Ok(new
         {
             period,
-            data = orderKeys.Select(k => new { label = buckets[k].Label, created = buckets[k].Created, completed = buckets[k].Completed }).ToList()
+            data = orderKeys.Select(k => new { label = buckets[k].Label, submitted = buckets[k].Submitted, completed = buckets[k].Completed }).ToList()
         });
     }
 }

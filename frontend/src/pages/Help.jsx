@@ -3,15 +3,15 @@ import { ROLE_LABELS } from '../utils/permissions';
 
 const FAQ = {
   en: [
-    ['How to create a work order?', 'Click "Create work order" on the Dashboard or Work Orders page, fill in the title, asset, priority, due date, and assignee.'],
-    ['When does a work order become Overdue?', 'Work orders with Open/Scheduled/In progress status that pass the due date are automatically marked Overdue.'],
+    ['How to create a Request PO?', 'Click "Create Request PO" on the Dashboard or Request PO page, then select the product, supplier email, quantity, and lead time.'],
+    ['When does a Request PO become Overdue?', 'Request PO with Open/Scheduled/In progress status that passes the due date is automatically marked Overdue.'],
     ['How to record incoming and outgoing stock?', 'In the Inventory menu, use the arrow icons on the item row (Stock In, Stock Out, Adjustment). All changes are recorded in Stock movements.'],
     ['How do recurring maintenance schedules work?', 'Create a plan with a specific frequency. Click "Generate work order" to create a WO from the plan; the next maintenance date advances automatically.'],
     ['How to switch warehouses?', 'Use the "Current facility" dropdown at the bottom of the sidebar. All data follows the selected warehouse.'],
   ],
   id: [
-    ['Bagaimana membuat work order?', 'Klik "Create work order" di Dashboard atau halaman Work Orders, isi judul, aset, prioritas, due date, dan penanggung jawab.'],
-    ['Kapan work order menjadi Overdue?', 'Work order Open/Scheduled/In progress yang melewati due date otomatis ditandai Overdue.'],
+    ['Bagaimana membuat Request PO?', 'Klik "Create Request PO" di Dashboard atau halaman Request PO, lalu pilih produk, email supplier, jumlah, dan lead time.'],
+    ['Kapan Request PO menjadi Overdue?', 'Request PO berstatus Open/Scheduled/In progress yang melewati due date otomatis ditandai Overdue.'],
     ['Bagaimana mencatat stok masuk dan keluar?', 'Di menu Inventory, gunakan ikon panah pada baris item (Stock In, Stock Out, Adjustment). Setiap perubahan tercatat di Stock movements.'],
     ['Bagaimana jadwal maintenance berulang bekerja?', 'Buat plan dengan frekuensi tertentu. Gunakan "Generate work order" untuk membuat WO dari plan; tanggal berikutnya maju otomatis.'],
     ['Bagaimana mengganti warehouse?', 'Gunakan dropdown "Current facility" di bagian bawah sidebar. Semua data mengikuti warehouse terpilih.'],

@@ -1,6 +1,6 @@
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-export function ActivityChart({ data }) {
+export function ActivityChart({ data, completedLabel = 'Completed', submittedLabel = 'Submitted' }) {
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={data} barGap={4} barCategoryGap="22%">
@@ -15,8 +15,8 @@ export function ActivityChart({ data }) {
             boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
           }}
         />
-        <Bar dataKey="completed" name="Completed" fill="#EF2935" radius={[3, 3, 0, 0]} maxBarSize={14} />
-        <Bar dataKey="created" name="Created" fill="#94A3B8" radius={[3, 3, 0, 0]} maxBarSize={14} />
+        <Bar dataKey="completed" name={completedLabel} fill="#EF2935" radius={[3, 3, 0, 0]} maxBarSize={14} />
+        <Bar dataKey="submitted" name={submittedLabel} fill="#94A3B8" radius={[3, 3, 0, 0]} maxBarSize={14} />
       </BarChart>
     </ResponsiveContainer>
   );
