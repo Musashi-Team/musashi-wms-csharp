@@ -1,116 +1,184 @@
-# 🏭 MUSASHI WMS — Warehouse Maintenance System
+# MUSASHI WMS
 
-![React](https://img.shields.io/badge/Frontend-React_%2B_Vite_%2B_Tailwind-38BDF8?style=flat-square&logo=react&logoColor=white)
-![.NET](https://img.shields.io/badge/Backend-.NET_10_%2B_EF_Core_%2B_JWT-512BD4?style=flat-square&logo=dotnet&logoColor=white)
-![C#](https://img.shields.io/badge/Language-C%23-239120?style=flat-square&logo=csharp&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![Frontend](https://img.shields.io/badge/Frontend-React_18_%2B_Vite_5-61DAFB?style=flat-square&logo=react&logoColor=white)
+![Backend](https://img.shields.io/badge/Backend-.NET_10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
+![Database](https://img.shields.io/badge/Database-SQLite_%2F_PostgreSQL-003B57?style=flat-square)
+![Language](https://img.shields.io/badge/Language-C%23_%2B_Javascript-239120?style=flat-square)
 
-Sistem manajemen pemeliharaan aset dan inventaris gudang (*Warehouse Maintenance System*) berbasis web full-stack. Dibangun menggunakan **React + Vite + Tailwind CSS + Recharts** pada sisi *frontend*, serta **ASP.NET Core (.NET 10) Web API + Entity Framework Core + JWT Bearer** pada sisi *backend*.
-
----
-
-## 📑 Daftar Isi
-
-- [Struktur Proyek](#-struktur-proyek)
-- [1. Menjalankan Backend](#1--menjalankan-backend)
-- [2. Menjalankan Frontend](#2--menjalankan-frontend)
-- [3. Akun Demo](#3--akun-demo)
-- [4. Data & Logika Dashboard](#4--data--logika-dashboard)
-- [5. Hak Akses (RBAC)](#5--hak-akses-rbac)
-- [6. Endpoint API Utama](#6--endpoint-api-utama)
-- [7. Catatan Keamanan & Deployment](#7--catatan-keamanan--deployment)
-- [8. Catatan Arsitektur & Spesifikasi](#8--catatan-arsitektur--spesifikasi)
+MUSASHI WMS (*Warehouse Maintenance System*) adalah aplikasi full-stack untuk mengelola gudang, aset, work order, pemeliharaan, inventaris, persetujuan PO, laporan, dan notifikasi.
 
 ---
 
-## 📁 Struktur Proyek
+## Daftar Isi
+
+- [Teknologi](#teknologi)
+- [Fitur Utama](#fitur-utama)
+- [Struktur Proyek](#struktur-proyek)
+- [Menjalankan Aplikasi](#menjalankan-aplikasi)
+- [Konfigurasi Database](#konfigurasi-database)
+- [Akun dan Peran](#akun-dan-peran)
+- [Endpoint API](#endpoint-api)
+- [Konfigurasi Tambahan](#konfigurasi-tambahan)
+- [Build Production](#build-production)
+
+---
+
+## Teknologi
+
+### Frontend
+
+- React 18
+- Vite 5
+- React Router 6
+- Tailwind CSS 3
+- Axios
+- Recharts
+- Lucide React
+
+### Backend
+
+- ASP.NET Core .NET 10
+- Entity Framework Core 10
+- JWT Bearer Authentication
+- SQLite atau PostgreSQL
+- Swagger/OpenAPI
+- ClosedXML untuk ekspor XLSX
+- QuestPDF untuk ekspor PDF
+
+---
+
+## Fitur Utama
+
+- Dashboard ringkasan aset, work order, inventaris, dan aktivitas
+- Manajemen gudang dan zona
+- Manajemen aset beserta kategori, kondisi, status, dan riwayat
+- Work order, lampiran, riwayat perubahan, serta alur persetujuan
+- Jadwal pemeliharaan, pengingat, penyelesaian maintenance, dan riwayat
+- Inventaris, pergerakan stok, aturan stok, serta pembelian ulang
+- Laporan aset, maintenance, work order, inventaris, pergerakan stok, dan downtime
+- Ekspor laporan ke PDF atau Excel
+- Notifikasi pengguna
+- Autentikasi JWT dengan access token dan refresh token
+- Pengaturan tema dan bahasa pada frontend
+- Impor koleksi data dari external database API
+
+---
+
+## Struktur Proyek
 
 ```text
-musashi-wms-C#/
-├── backend-dotnet/           # Backend ASP.NET Core (.NET 10) Web API
-│   ├── Common/               # Helper (DTO mapper, pagination, controller helper, RBAC attribute)
-│   ├── Controllers/          # REST API Controllers (Auth, Users, Warehouses, Assets, WO, dll.)
-│   ├── Data/                 # EF Core DbContext (WmsDbContext) & Seed Data
-│   ├── Dtos/                 # Request & Response Data Transfer Objects
-│   ├── media/                # Direktori berkas unggahan (foto aset & lampiran work order)
-│   ├── Models/               # Entity Models (User, Warehouse, Asset, WorkOrder, Inventory, dll.)
-│   ├── Properties/           # launchSettings.json (URL: http://127.0.0.1:8000)
-│   ├── Services/             # Layanan bisnis (WmsBusinessService) & JWT Token Service
-│   ├── appsettings.json      # Konfigurasi database (SQLite/Postgres), JWT, CORS, dsb.
-│   ├── MusashiWms.Api.csproj # Definisi proyek & dependensi NuGet (.NET 10)
-│   └── Program.cs            # Entry point aplikasi, dependency injection, & middleware
-└── frontend/                 # Frontend React SPA
-    └── src/
-        ├── api/              # Konfigurasi Axios client (JWT interceptor & auto-refresh token)
-        ├── context/          # State global: Auth, Facility (warehouse aktif), Toast
-        ├── components/       # Komponen UI: Sidebar, Navbar, SummaryCard, DataTable, Modal, dll.
-        └── pages/            # Halaman modul: Dashboard, Assets, WorkOrders, Maintenance, Inventory, Reports, Users
+musashi-wms-csharp/
+├── backend/
+│   ├── Common/             # Helper DTO, pagination, controller, dan role authorization
+│   ├── Controllers/        # Endpoint REST API
+│   ├── Data/               # DbContext dan seed data
+│   ├── Dtos/               # Request dan response DTO
+│   ├── Models/             # Entity dan model database
+│   ├── Services/           # JWT, external API, email, dan business service
+│   ├── media/              # Upload foto aset dan lampiran work order
+│   ├── Properties/         # Pengaturan launch .NET
+│   ├── appsettings.json
+│   ├── MusashiWms.Api.csproj
+│   └── Program.cs
+└── frontend/
+    ├── src/
+    │   ├── api/            # Klien Axios dan interceptor refresh token
+    │   ├── components/     # Layout, tabel, modal, dan komponen UI
+    │   ├── context/        # Auth, warehouse, tema, bahasa, dan toast
+    │   ├── pages/          # Dashboard, aset, WO, maintenance, inventaris, laporan
+    │   └── utils/          # Helper permission dan format data
+    ├── package.json
+    └── vite.config.js
 ```
 
 ---
 
-## 1. ⚙️ Menjalankan Backend
+## Menjalankan Aplikasi
 
-**Prasyarat:** .NET SDK `10.0+`
+### Prasyarat
 
-### Menggunakan SQLite (Default)
+- .NET SDK 10.0 atau lebih baru
+- Node.js 18 atau lebih baru
+- npm
 
-Database SQLite persisten (`musashi_wms_app.db` di folder content root backend) serta satu akun bootstrap Super Admin akan diinisialisasi saat aplikasi pertama kali dijalankan. File lama `musashi_wms.db` tidak digunakan atau diubah.
-
-```bash
-cd backend
-
-# Menjalankan backend (otomatis restore, build, membuat database, dan seed akun bootstrap)
-dotnet run
-```
-
-Aplikasi backend akan berjalan di **`http://127.0.0.1:8000`**.
-
-#### Perintah Opsi Tambahan (CLI Flags):
-* **Hapus seluruh data database aktif dan seed ulang:**
-  ```bash
-  dotnet run -- --seed-reset
-  ```
-* **Hanya Jalankan Seeding (tanpa menyalakan server web):**
-  ```bash
-  dotnet run -- --seed-only
-  ```
-
-### Data External API
-
-Backend membaca URL pada `ExternalDatabaseApi:Url` saat startup. Waktu unduh dan parsing diatur oleh `ExternalDatabaseApi:TimeoutSeconds` (default 120 detik). Data object `product` diimpor ke Inventory pada warehouse aktif pertama; collection API ditampilkan dengan nama kolom dan field asli. Pada halaman Assets, dropdown collection mengganti isi satu tabel (termasuk aset yang tersimpan); collection `org`, `organization`, atau `user` tidak digunakan untuk membuat akun atau role. Form tambah aset memakai schema product API yang tersedia. Status pemuatan dapat diperiksa melalui `GET /api/external-data/status/`.
-
-### Email Persetujuan Request PO
-
-Checkbox approval Super Admin mengirim detail PO ke alamat email yang diisi pada Request PO. Approval hanya mengubah status menjadi `approved` setelah email berhasil dikirim. Atur konfigurasi SMTP berikut di PowerShell sebelum menjalankan backend:
+### 1. Jalankan backend
 
 ```powershell
-$env:SupplierEmail__Smtp__Host = "smtp.gmail.com"
-$env:SupplierEmail__Smtp__Port = "587"
-$env:SupplierEmail__Smtp__From = "wms@example.com"
-$env:SupplierEmail__Smtp__Username = "wms@example.com"
-$env:SupplierEmail__Smtp__Password = "password-aplikasi"
+cd backend
+dotnet restore
 dotnet run
 ```
 
-Username dan password boleh dihilangkan jika server SMTP tidak memakai autentikasi. Jangan simpan kredensial SMTP di source control. Status PO berubah menjadi `approved` hanya setelah email berhasil dikirim.
+Backend aktif melalui `http://127.0.0.1:8000`.
 
-### Menggunakan PostgreSQL (Opsional)
+Pada startup pertama, backend membuat database SQLite `musashi_wms_app.db`, menjalankan seed data, dan membuat akun Super Admin bawaan.
 
-Pastikan database `musashi_wms` sudah dibuat terlebih dahulu di PostgreSQL (`createdb musashi_wms`).
+Endpoint dokumentasi:
 
-Ubah nilai `Database:Engine` di `appsettings.json` menjadi `"postgres"`, atau atur melalui *environment variable*:
+- Swagger UI: `http://127.0.0.1:8000/api/docs`
+- OpenAPI JSON: `http://127.0.0.1:8000/api/schema/v1.json`
 
-```bash
-# Windows PowerShell
-$env:DB_ENGINE="postgres"
-dotnet run
+### Perintah seed database
 
-# Linux / macOS / Bash
-DB_ENGINE=postgres dotnet run
+Menjalankan seeding saja tanpa menyalakan server:
+
+```powershell
+cd backend
+dotnet run -- --seed-only
 ```
 
-Konfigurasi koneksi PostgreSQL dapat disesuaikan di `appsettings.json`:
+Menghapus dan membuat ulang data database aktif, lalu kembali tanpa menjalankan server:
+
+```powershell
+cd backend
+dotnet run -- --seed-reset
+```
+
+> Gunakan `--seed-reset` hanya pada data development atau data yang boleh dihapus.
+
+### 2. Jalankan frontend
+
+Buka terminal kedua:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Frontend aktif melalui `http://localhost:5173`.
+
+Konfigurasi `frontend/src/config.js` menggunakan:
+
+```js
+export const API_BASE_URL = 'http://127.0.0.1:8000/api';
+```
+
+Vite juga menyediakan proxy development untuk `/api` dan `/media` ke backend pada port `8000`.
+
+---
+
+## Konfigurasi Database
+
+### SQLite (default)
+
+Database default ditentukan oleh `backend/appsettings.json`:
+
+```json
+"Database": {
+  "Engine": "sqlite",
+  "ConnectionStrings": {
+    "Sqlite": "Data Source=musashi_wms_app.db"
+  }
+}
+```
+
+File SQLite disimpan relatif terhadap content root project backend. File `musashi_wms.db` yang lama tidak digunakan oleh konfigurasi default.
+
+### PostgreSQL
+
+Ubah engine menjadi `postgres` atau `postgresql`, lalu sesuaikan connection string:
+
 ```json
 "Database": {
   "Engine": "postgres",
@@ -120,141 +188,142 @@ Konfigurasi koneksi PostgreSQL dapat disesuaikan di `appsettings.json`:
 }
 ```
 
-* **Dokumentasi API (Swagger UI):** `http://127.0.0.1:8000/api/docs/`
-* **Skema OpenAPI JSON:** `http://127.0.0.1:8000/api/schema/v1.json`
+Konfigurasi database juga dapat dioverride melalui environment variable:
 
----
-
-## 2. 💻 Menjalankan Frontend
-
-**Prasyarat:** Node.js `18+`
-
-```bash
-cd frontend
-npm install
-npm run dev
+```powershell
+$env:Database__Engine = "postgres"
+dotnet run
 ```
 
-Aplikasi frontend akan berjalan di **`http://localhost:5173`**.
-
-> **Catatan:** Vite sudah dikonfigurasi untuk mem-*proxy* permintaan `/api` dan `/media` langsung ke `http://127.0.0.1:8000`. Pastikan server *backend* sudah berjalan terlebih dahulu.
+Untuk PostgreSQL, buat database terlebih dahulu dan pastikan PostgreSQL dapat diakses oleh backend.
 
 ---
 
-## 3. 🔑 Akun Demo
+## Akun dan Peran
 
-Saat database pertama kali diinisialisasi, sistem secara otomatis membuat akun Super Admin bawaan:
+### Akun bootstrap
 
-| Username | Password | Role | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `admin` | `Admin123!` | **Super Admin** | Akses penuh ke seluruh fitur dan pengaturan sistem |
+| Username | Password | Role |
+| --- | --- | --- |
+| `admin` | `Admin123!` | `super_admin` |
 
-> 💡 **Informasi Pengguna Tambahan:**
-> Pengguna lain (*Warehouse Admin*, *Maintenance Supervisor*, *Technician*, *Warehouse Staff*) dapat ditambahkan langsung oleh Super Admin melalui antarmuka **Manajemen Pengguna** (*Users*) pada menu navigasi.
->
-> ⚠️ **Peringatan Keamanan:** Segera ubah kata sandi akun `admin` bawaan sebelum aplikasi digunakan pada lingkungan *staging* maupun *production*.
+Segera ubah password default sebelum aplikasi dipakai secara bersama atau dipublikasikan.
 
----
+### Peran yang tersedia
 
-## 4. 📊 Data & Logika Dashboard
+| Role | Akses utama |
+| --- | --- |
+| `super_admin` | Akses penuh, manajemen pengguna, pengaturan, warehouse, aset, work order, maintenance, approval, inventaris, dan laporan |
+| `warehouse_admin` | Warehouse, aset, work order, maintenance, inventaris, dan laporan |
+| `warehouse_staff` | Akses operasional aset, work order, maintenance, inventaris, dan laporan sesuai permission backend |
 
-Seluruh metrik dan grafik pada dashboard dihitung secara *real-time* dari database melalui controller `DashboardController` (`/api/dashboard/stats/` dan `/api/dashboard/activity/`).
-
-### Rumus Kartu Ringkasan Stok Inventaris:
-
-| Kartu Ringkasan | Rumus Perhitungan |
-| :--- | :--- |
-| **Minimum Stock** | Jumlah item dengan kondisi `quantity <= min_stock` |
-| **Maximum Stock** | Jumlah item dengan kondisi `quantity > max_stock` |
-| **Re-Order Level** | Jumlah item dengan kondisi `quantity <= re_order_level` |
-| **Re-Order Quantity** | Total nilai *re-order quantity* dari seluruh item yang berada pada status *Re-Order Level* |
+Otorisasi final tetap diverifikasi oleh backend melalui `RolePermissionAttribute`. Perubahan pada menu frontend tidak boleh dianggap sebagai kontrol keamanan.
 
 ---
 
-## 5. 🛡️ Hak Akses (RBAC)
+## Endpoint API
 
-Seluruh pengguna yang telah terautentikasi memiliki hak **baca (read)**. Hak **tulis (write)** divalidasi di backend menggunakan atribut `[RoleAuthorize(...)]` (`Common/RoleAuthorizeAttribute.cs`) dan direfleksikan pada antarmuka frontend (`frontend/src/utils/permissions.js`).
+| Area | Endpoint utama |
+| --- | --- |
+| Autentikasi | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET/PATCH /api/auth/me`, `POST /api/auth/change-password` |
+| Pengguna | `GET/POST /api/users`, `GET/PUT/PATCH/DELETE /api/users/{id}` |
+| Warehouse | `GET/POST /api/warehouses`, `GET/PUT/PATCH/DELETE /api/warehouses/{id}` |
+| Zona | `GET/POST /api/zones`, `GET/PUT/PATCH/DELETE /api/zones/{id}` |
+| Aset | `GET/POST /api/assets`, `GET/PUT/PATCH/DELETE /api/assets/{id}`, `GET /api/assets/{id}/history` |
+| Kategori aset | `GET/POST /api/asset-categories`, `GET/PUT/PATCH/DELETE /api/asset-categories/{id}` |
+| Work order | `GET/POST /api/work-orders`, `GET/PUT/PATCH/DELETE /api/work-orders/{id}`, `POST /api/work-orders/{id}/approve` |
+| Lampiran WO | `GET/POST /api/work-orders/{id}/attachments`, `DELETE /api/work-orders/{id}/attachments/{attId}` |
+| Riwayat WO | `GET /api/work-orders/{id}/history` |
+| Maintenance | `GET/POST /api/maintenance/plans`, `GET/PUT/PATCH/DELETE /api/maintenance/plans/{id}` |
+| Jadwal maintenance | `GET /api/maintenance/plans/calendar`, `GET /api/maintenance/plans/reminders` |
+| Maintenance history | `GET/POST /api/maintenance/histories`, `GET /api/maintenance/histories/{id}` |
+| Inventaris | `GET/POST /api/inventory/items`, `GET/PUT/PATCH/DELETE /api/inventory/items/{id}` |
+| Pergerakan stok | `GET/POST /api/inventory/movements`, `GET /api/inventory/movements/{id}` |
+| Dashboard | `GET /api/dashboard/stats`, `GET /api/dashboard/activity` |
+| Laporan | `GET /api/reports/{slug}?warehouse=&date_from=&date_to=&export=pdf\|xlsx` |
+| Notifikasi | `GET /api/notifications`, `GET /api/notifications/{id}`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
+| External API | `GET /api/external-data/status`, `GET /api/external-data/collections`, `POST /api/external-data/reload` |
 
-| Modul / Fitur | Super Admin | Warehouse Admin | Supervisor | Technician | Staff |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Manajemen User & Role | ✔ | — | — | — | — |
-| Manajemen Warehouse & Zona | ✔ | ✔ | — | — | — |
-| Aset *(Tambah / Edit)* | ✔ | ✔ | ✔ | — | — |
-| Aset *(Hapus)* | ✔ | ✔ | — | — | — |
-| Work Order *(Buat / Edit / Hapus)* | ✔ | ✔ | ✔ | — | — |
-| Work Order *(Status, Catatan, Upload)* | ✔ | ✔ | ✔ | *Hanya WO miliknya* | — |
-| Maintenance Plan | ✔ | ✔ | ✔ | *Catat selesai* | — |
-| Inventory & Stock Movement | ✔ | ✔ | — | — | ✔ |
+Parameter pagination dan pencarian umum mengikuti helper backend dan dapat mencakup `search`, `ordering`, `page`, `page_size`, serta filter seperti `warehouse`, `role`, `is_active`, atau filter spesifik masing-masing endpoint.
 
----
+Slug laporan yang tersedia:
 
-## 6. 🔌 Endpoint API Utama
-
-Seluruh endpoint daftar (*list*) mendukung parameter kueri pencarian, filter, dan pagination standar: `?search=`, `?ordering=`, `?page=&page_size=`, serta `?warehouse=`.
-
-* **Autentikasi (`/api/auth`):**
-  * `POST /api/auth/login/` — Login dengan username/password, mengembalikan Access Token & Refresh Token.
-  * `POST /api/auth/refresh/` — Memperbarui Access Token menggunakan Refresh Token aktif.
-  * `POST /api/auth/logout/` — Menghapus Refresh Token aktif dari database.
-  * `GET /api/auth/me/` — Profil pengguna yang sedang aktif login.
-  * `POST /api/auth/change-password/` — Mengubah kata sandi pengguna.
-* **Manajemen Pengguna (`/api/users`):**
-  * `GET/POST /api/users/` | `GET/PUT/PATCH/DELETE /api/users/{id}/`
-  * `GET /api/users/roles/` — Daftar role yang tersedia.
-* **Master Data & Lokasi (`/api/warehouses`, `/api/zones`):**
-  * `GET/POST /api/warehouses/` | `GET/PUT/PATCH/DELETE /api/warehouses/{id}/`
-  * `GET/POST /api/zones/` | `GET/PUT/PATCH/DELETE /api/zones/{id}/`
-* **Manajemen Aset (`/api/assets`, `/api/asset-categories`):**
-  * `GET/POST /api/assets/` *(ID aset otomatis terformat, e.g. `AST-0001`)*
-  * `GET/PUT/PATCH/DELETE /api/assets/{id}/`
-  * `GET /api/assets/{id}/history/` — Riwayat pemeliharaan & work order terkait aset.
-  * `GET/POST /api/asset-categories/` | `GET/PUT/PATCH/DELETE /api/asset-categories/{id}/`
-* **Work Order (`/api/work-orders`):**
-  * `GET/POST /api/work-orders/` | `GET/PUT/PATCH/DELETE /api/work-orders/{id}/`
-  * `POST /api/work-orders/{id}/attachments/` — Unggah lampiran foto/dokumen WO.
-  * `GET /api/work-orders/{id}/history/` — Audit trail / riwayat log perubahan WO.
-* **Pemeliharaan / Maintenance (`/api/maintenance`):**
-  * `GET/POST /api/maintenance/plans/` | `GET/PUT/PATCH/DELETE /api/maintenance/plans/{id}/`
-  * `GET /api/maintenance/plans/calendar/` — Jadwal kalender pemeliharaan.
-  * `GET /api/maintenance/plans/reminders/` — Pengingat jadwal pemeliharaan mendatang.
-  * `POST /api/maintenance/plans/{id}/generate-work-order/` — Buat WO otomatis dari plan.
-  * `POST /api/maintenance/plans/{id}/complete/` — Catat penyelesaian plan & perbarui riwayat.
-  * `GET /api/maintenance/histories/` — Log riwayat pemeliharaan selesai.
-* **Inventaris & Stok (`/api/inventory`):**
-  * `GET/POST /api/inventory/items/` | `GET/PUT/PATCH/DELETE /api/inventory/items/{id}/`
-  * `GET/POST /api/inventory/movements/` — Pencatatan pergerakan stok (*IN*, *OUT*, *ADJUSTMENT*).
-* **Notifikasi (`/api/notifications`):**
-  * `GET /api/notifications/` | `POST /api/notifications/{id}/read/` | `POST /api/notifications/mark-all-read/`
-* **Dashboard & Pelaporan (`/api/dashboard`, `/api/reports`):**
-  * `GET /api/dashboard/stats/` — Ringkasan metrik status aset, WO, dan inventaris.
-  * `GET /api/dashboard/activity/?period=weekly|monthly|yearly` — Data chart tren aktivitas.
-  * `GET /api/reports/{assets|maintenance|work-orders|inventory|stock-movements|asset-downtime}/?export=pdf|xlsx` — Laporan data tabular dengan fitur ekspor berkas PDF & Excel.
+- `assets`
+- `maintenance`
+- `work-orders`
+- `inventory`
+- `stock-movements`
+- `asset-downtime`
 
 ---
 
-## 7. 🔒 Catatan Keamanan & Deployment
+## Konfigurasi Tambahan
 
-* **Manajemen Token:** *Access Token* disimpan pada *in-memory state* aplikasi frontend, sedangkan *Refresh Token* disimpan pada `sessionStorage` dengan rotasi token dan pencatatan blacklist saat logout.
-* **Format Penamaan JSON (Snake Case):** Serializer JSON pada .NET API dikonfigurasikan dengan `JsonNamingPolicy.SnakeCaseLower` (`snake_case`) sehingga kompatibel penuh dengan klien frontend tanpa perlu adaptasi format payload.
-* **Berkas Unggahan (Media):** Foto aset dan lampiran work order disimpan di dalam folder `backend-dotnet/media/` dan dilayani secara statis melalui middleware ASP.NET Core pada rute `/media/*`.
-* **Ekspor Dokumen:**
-  * **PDF:** Dibuat secara native di backend menggunakan pustaka **QuestPDF**.
-  * **Excel (XLSX):** Dihasilkan menggunakan pustaka **ClosedXML**.
-* **Langkah Build & Publikasi:**
-  * **Backend (.NET):**
-    ```bash
-    dotnet publish -c Release -o ./publish
-    ```
-  * **Frontend (React):**
-    ```bash
-    npm run build
-    # Berkas hasil build siap disajikan di folder frontend/dist
-    ```
+### External database API
+
+Konfigurasi sumber data eksternal berada di `backend/appsettings.json`:
+
+```json
+"ExternalDatabaseApi": {
+  "Url": "https://jsonconsole.com/api/large-5mb.json",
+  "Enabled": true,
+  "TimeoutSeconds": 300
+}
+```
+
+Saat startup, backend mencoba memuat dan menyimpan data eksternal ke database. Status dan koleksi yang tersedia dapat diperiksa melalui endpoint external-data.
+
+### SMTP untuk approval WO/PO
+
+Konfigurasi SMTP dapat diset melalui environment variable:
+
+```powershell
+$env:SupplierEmail__Smtp__Host = "smtp.gmail.com"
+$env:SupplierEmail__Smtp__Port = "587"
+$env:SupplierEmail__Smtp__From = "wms@example.com"
+$env:SupplierEmail__Smtp__Username = "wms@example.com"
+$env:SupplierEmail__Smtp__Password = "password-aplikasi"
+$env:SupplierEmail__Smtp__EnableSsl = "true"
+
+cd backend
+dotnet run
+```
+
+Jangan menyimpan password SMTP atau secret JWT ke source control. Untuk deployment, ganti secret JWT pada `Jwt:SecretKey` dengan nilai acak yang kuat.
+
+### JWT
+
+Durasi token dapat disesuaikan di `appsettings.json`:
+
+```json
+"Jwt": {
+  "SecretKey": "ganti-dengan-secret-production",
+  "Issuer": "musashi-wms",
+  "Audience": "musashi-wms-client",
+  "AccessTokenMinutes": 30,
+  "RefreshTokenDays": 1
+}
+```
+
+Frontend menyimpan access token di memori dan refresh token di `sessionStorage`. Refresh token diputar saat diperbarui dan dicabut saat logout.
 
 ---
 
-## 8. 📝 Catatan Arsitektur & Spesifikasi
+## Build Production
 
-* **Dual Database Support:** Entity Framework Core mendukung peralihan mulus antara **SQLite** (untuk kemudahan development lokal tanpa dependensi eksternal) dan **PostgreSQL** (untuk performa tinggi di lingkungan produksi).
-* **Auto Overdue Check:** Status Work Order yang melewati batas waktu jatuh tempo (*Overdue*) dievaluasi secara dinamis saat data diambil melalui business service, memastikan status selalu akurat secara *real-time*.
-* **Audit Trail Log:** Setiap perubahan status, penugasan teknisi, dan catatan pengerjaan pada Work Order dicatat secara otomatis ke tabel `work_order_logs`.
+### Backend
+
+```powershell
+cd backend
+dotnet publish -c Release -o publish
+```
+
+### Frontend
+
+```powershell
+cd frontend
+npm run build
+npm run preview
+```
+
+Berkas build frontend berada di `frontend/dist`.
