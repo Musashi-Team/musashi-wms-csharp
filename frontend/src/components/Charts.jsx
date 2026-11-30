@@ -24,7 +24,7 @@ export function ActivityChart({ data, completedLabel = 'Completed', submittedLab
 
 const COLORS = { operational: '#10B981', maintenance: '#F59E0B', offline: '#EF2935' };
 
-export function AssetHealthChart({ assets }) {
+export function AssetHealthChart({ assets, totalLabel = 'Total assets' }) {
   const data = ['operational', 'maintenance', 'offline'].map((k) => ({ key: k, value: assets[k] }));
   const empty = assets.total === 0;
   return (
@@ -58,7 +58,7 @@ export function AssetHealthChart({ assets }) {
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-3xl font-bold text-ink">{assets.total}</span>
-        <span className="text-[10px] uppercase tracking-wide text-ink-muted">Total assets</span>
+        <span className="text-[10px] uppercase tracking-wide text-ink-muted">{totalLabel}</span>
       </div>
     </div>
   );

@@ -8,10 +8,17 @@ import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import { can } from '../utils/permissions';
-import { fmtDate } from '../utils/format';
 import { ConfirmDialog, DataTable, FilterDropdown, Pagination, PriorityBadge, SearchInput, StatusBadge } from './ui';
 import WorkOrderDetail from './WorkOrderDetail';
 import WorkOrderForm, { PRIORITY_OPTIONS, STATUS_OPTIONS } from './WorkOrderForm';
+
+function formatDueDate(value, lang) {
+  if (!value) return '-';
+  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+  return Number.isNaN(date.getTime())
+    ? '-'
+    : date.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
 
 /**
  * Panel tabel Request PO.
@@ -21,7 +28,7 @@ import WorkOrderForm, { PRIORITY_OPTIONS, STATUS_OPTIONS } from './WorkOrderForm
 export default function WorkOrdersPanel({ compact = false, counts }) {
   const { user } = useAuth();
   const { warehouseId } = useFacility();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -60,6 +67,21 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
 
   const canCreate = can(user, 'workOrderCreate');
   const canManage = can(user, 'workOrderUpdate');
+  const statusLabels = {
+    open: t('statusOpen', 'Open'),
+    pending_approval: t('statusPendingApproval', 'Pending approval'),
+    approved: t('statusApproved', 'Approved'),
+    scheduled: t('statusScheduled', 'Scheduled'),
+    in_progress: t('statusInProgress', 'In progress'),
+    completed: t('statusCompleted', 'Completed'),
+    overdue: t('statusOverdue', 'Overdue'),
+    cancelled: t('statusCancelled', 'Cancelled'),
+  };
+  const priorityLabels = {
+    high: t('priorityHigh', 'High'),
+    medium: t('priorityMedium', 'Medium'),
+    low: t('priorityLow', 'Low'),
+  };
 
   const reset = (fn) => (v) => {
     fn(v);
@@ -76,7 +98,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     setBusy(true);
     try {
       await api.delete(`/work-orders/${deleting.id}/`);
-      toast.success(`Request PO ${deleting.wo_number} dihapus.`);
+      toast.success(t('requestPoDeleted', 'Request PO {number} deleted.').replace('{number}', deleting.wo_number));
       setDeleting(null);
       notifyChange();
     } catch (e) {
@@ -88,46 +110,46 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
 
   const dateHeader = (
     <button className="inline-flex items-center gap-1 uppercase" onClick={() => setOrdering((o) => (o === 'due_date' ? '-due_date' : 'due_date'))}>
-      Due date {ordering === 'due_date' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+      {t('dueDate', 'Due date')} {ordering === 'due_date' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
     </button>
   );
 
   const columns = [
-    { key: 'wo_number', header: compact ? 'Request PO / Asset' : 'PO ID', render: (r) => (
+    { key: 'wo_number', header: compact ? t('requestPoAsset', 'Request PO / Asset') : t('poId', 'PO ID'), render: (r) => (
       compact ? (
         <div className="flex items-center gap-3">
           <span className="w-14 shrink-0 text-xs text-ink-muted">{r.wo_number}</span>
           <div>
             <p className="font-medium">{r.title}</p>
-            <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `Jumlah: ${r.quantity}`}</p>
+            <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `${t('quantityPrefix', 'Quantity:')} ${r.quantity}`}</p>
           </div>
         </div>
       ) : <span className="text-xs font-medium">{r.wo_number}</span>
     ) },
-    ...(compact ? [] : [{ key: 'title', header: 'Request PO / Asset', render: (r) => (
+    ...(compact ? [] : [{ key: 'title', header: t('requestPoAsset', 'Request PO / Asset'), render: (r) => (
       <div>
         <p className="font-medium">{r.title}</p>
-        <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `Jumlah: ${r.quantity}`}</p>
+        <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `${t('quantityPrefix', 'Quantity:')} ${r.quantity}`}</p>
       </div>
     ) }]),
-    { key: 'zone_name', header: 'Zone' },
-    { key: 'priority', header: 'Priority', render: (r) => <PriorityBadge priority={r.priority} /> },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-    { key: 'due_date', header: dateHeader, render: (r) => <span className={r.status === 'overdue' ? 'font-medium text-brand-600' : ''}>{fmtDate(r.due_date)}</span> },
-    { key: 'assigned_to_name', header: 'Assigned to' },
-    { key: 'action', header: 'Action', className: 'text-right', render: (r) => (
+    { key: 'zone_name', header: t('zone', 'Zone') },
+    { key: 'priority', header: t('priority', 'Priority'), render: (r) => <PriorityBadge priority={r.priority} label={priorityLabels[r.priority]} /> },
+    { key: 'status', header: t('status', 'Status'), render: (r) => <StatusBadge status={r.status} label={statusLabels[r.status]} /> },
+    { key: 'due_date', header: dateHeader, render: (r) => <span className={r.status === 'overdue' ? 'font-medium text-brand-600' : ''}>{formatDueDate(r.due_date, lang)}</span> },
+    { key: 'assigned_to_name', header: t('assignedTo', 'Assigned to') },
+    { key: 'action', header: t('action', 'Action'), className: 'text-right', render: (r) => (
       <div className="flex items-center justify-end gap-1">
         {compact ? (
-          <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setDetailId(r.id)} aria-label="View detail">
+          <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setDetailId(r.id)} aria-label={t('viewDetail', 'View detail')}>
             <MoreHorizontal size={18} />
           </button>
         ) : (
           <>
-            <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setDetailId(r.id)} aria-label="View detail"><Eye size={16} /></button>
+            <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setDetailId(r.id)} aria-label={t('viewDetail', 'View detail')}><Eye size={16} /></button>
             {canManage && (
               <>
-                <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
-                <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>
+                <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setEditing(r)} aria-label={t('editRequestPo', 'Edit Request PO')}><Pencil size={16} /></button>
+                <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600" onClick={() => setDeleting(r)} aria-label={t('deleteRequestPo', 'Delete Request PO')}><Trash2 size={16} /></button>
               </>
             )}
           </>
@@ -141,6 +163,11 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     { id: 'overdue', label: t('overdueTab', 'Overdue'), n: counts?.overdue },
     { id: 'due_today', label: t('dueTodayTab', 'Due today'), n: counts?.due_today },
   ];
+  const statusOptions = STATUS_OPTIONS.map((option) => ({ ...option, label: statusLabels[option.value] || option.label }));
+  const priorityOptions = PRIORITY_OPTIONS.map((option) => ({ ...option, label: priorityLabels[option.value] || option.label }));
+  const confirmDeleteMessage = t('confirmDeleteRequestPo', 'Delete Request PO {number} - {title}? This action cannot be undone.')
+    .replace('{number}', deleting?.wo_number || '')
+    .replace('{title}', deleting?.title || '');
 
   return (
     <section className="card">
@@ -173,16 +200,35 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
 
       <div className="flex flex-wrap items-center gap-2 border-t border-ink-line px-5 py-3">
         <SearchInput value={search} onChange={onSearch} placeholder={t('searchRequestPo', 'Search Request PO...')} className="w-full sm:w-64" />
-        {tab === 'all' && <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS_OPTIONS} placeholder={t('allStatus', 'All status')} />}
-        <FilterDropdown value={priority} onChange={reset(setPriority)} options={PRIORITY_OPTIONS} placeholder={t('allPriority', 'All priority')} />
+        {tab === 'all' && <FilterDropdown value={status} onChange={reset(setStatus)} options={statusOptions} placeholder={t('allStatus', 'All status')} />}
+        <FilterDropdown value={priority} onChange={reset(setPriority)} options={priorityOptions} placeholder={t('allPriority', 'All priority')} />
       </div>
 
-      <DataTable columns={columns} rows={results} loading={loading} error={error} empty={t('noRequestPoMatch', 'Tidak ada Request PO yang sesuai.')} />
-      <Pagination page={page} pageSize={pageSize} count={count} onChange={setPage} />
+      <DataTable columns={columns} rows={results} loading={loading} error={error} empty={t('noRequestPoMatch', 'No matching Request PO found.')} />
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        count={count}
+        onChange={setPage}
+        labels={{
+          of: t('of', 'of'),
+          previousPage: t('previousPage', 'Previous page'),
+          nextPage: t('nextPage', 'Next page'),
+        }}
+      />
 
       <WorkOrderDetail workOrderId={detailId} onClose={() => setDetailId(null)} />
       <WorkOrderForm open={editing !== undefined} workOrder={editing} onClose={() => setEditing(undefined)} />
-      <ConfirmDialog open={!!deleting} message={`Hapus Request PO ${deleting?.wo_number} - ${deleting?.title}? Tindakan ini tidak dapat dibatalkan.`} onClose={() => setDeleting(null)} onConfirm={confirmDelete} busy={busy} />
+      <ConfirmDialog
+        open={!!deleting}
+        title={t('confirm', 'Confirm')}
+        message={confirmDeleteMessage}
+        confirmLabel={t('delete', 'Delete')}
+        cancelLabel={t('cancel', 'Cancel')}
+        onClose={() => setDeleting(null)}
+        onConfirm={confirmDelete}
+        busy={busy}
+      />
     </section>
   );
 }

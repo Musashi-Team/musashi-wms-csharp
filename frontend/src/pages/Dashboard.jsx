@@ -16,6 +16,11 @@ import { pct } from '../utils/format';
 
 const RULES_KEY = 'musashi_stock_rules_v1';
 const INBOUND_KEY = 'musashi_inbound_logs_v1';
+const INDONESIAN_CHART_LABELS = {
+  Jan: 'Jan', Feb: 'Feb', Mar: 'Mar', Apr: 'Apr', May: 'Mei', Jun: 'Jun',
+  Jul: 'Jul', Aug: 'Agu', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Des',
+  Mon: 'Sen', Tue: 'Sel', Wed: 'Rab', Thu: 'Kam', Fri: 'Jum', Sat: 'Sab', Sun: 'Min',
+};
 
 function readStorageJson(key, fallback) {
   try {
@@ -26,18 +31,17 @@ function readStorageJson(key, fallback) {
   }
 }
 
-function formatAgingDuration(arrivedAtIso, nowMs, lang) {
-  if (!arrivedAtIso) return lang === 'id' ? 'Belum ada data masuk' : 'No inbound log';
+function formatAgingDuration(arrivedAtIso, nowMs, t) {
+  if (!arrivedAtIso) return t('noInboundLog', 'No inbound record');
   const startMs = new Date(arrivedAtIso).getTime();
-  if (Number.isNaN(startMs)) return lang === 'id' ? 'Waktu tidak valid' : 'Invalid date';
+  if (Number.isNaN(startMs)) return t('invalidDate', 'Invalid date');
   const diffMs = Math.max(0, nowMs - startMs);
   const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
   const days = Math.floor(totalHours / 24);
   const hours = totalHours % 24;
-  if (lang === 'id') {
-    return days > 0 ? `${days} hr ${hours} jam` : `${hours} jam`;
-  }
-  return days > 0 ? `${days}d ${hours}h` : `${hours}h`;
+  const dayLabel = t('daysShort', 'd');
+  const hourLabel = t('hoursShort', 'h');
+  return days > 0 ? `${days} ${dayLabel} ${hours} ${hourLabel}` : `${hours} ${hourLabel}`;
 }
 
 function formatArrivalDateTime(arrivedAtIso, lang) {
@@ -86,10 +90,16 @@ export default function Dashboard() {
     { value: 'yearly', label: t('yearly', 'Yearly') },
   ];
   const PERIOD_NOTE = {
-    weekly: lang === 'id' ? '7 hari terakhir' : 'Last 7 days',
-    monthly: lang === 'id' ? '30 hari terakhir' : 'Last 30 days',
+    weekly: t('last7Days', 'Last 7 days'),
+    monthly: t('last30Days', 'Last 30 days'),
     yearly: new Date().getFullYear(),
   };
+  const chartActivity = lang === 'id'
+    ? requestPoActivity.map((entry) => ({
+      ...entry,
+      label: entry.label.replace(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/, (label) => INDONESIAN_CHART_LABELS[label]),
+    }))
+    : requestPoActivity;
 
   useEffect(() => {
     const syncLocal = () => {
@@ -176,7 +186,7 @@ export default function Dashboard() {
         reduceMaterialQty: 0,
         reduceMaterialCount: 0,
         avgLeadTimeDays: null,
-        oldestAgingText: lang === 'id' ? 'Belum ada data' : 'No data',
+        oldestAgingText: t('noData', 'No data'),
         oldestArrivalLabel: '-',
       };
     }
@@ -262,10 +272,10 @@ export default function Dashboard() {
       reduceMaterialQty,
       reduceMaterialCount,
       avgLeadTimeDays,
-      oldestAgingText: formatAgingDuration(oldestArrivalIso, nowMs, lang),
+      oldestAgingText: formatAgingDuration(oldestArrivalIso, nowMs, t),
       oldestArrivalLabel: formatArrivalDateTime(oldestArrivalIso, lang),
     };
-  }, [items, movements, inboundLogs, rulesById, stats, nowMs, lang]);
+  }, [items, movements, inboundLogs, rulesById, stats, nowMs, lang, t]);
 
   const month = new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short', year: 'numeric' });
   const assets = stats?.assets;
@@ -275,7 +285,7 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">{t('maintenanceDashboard', 'Maintenance dashboard')}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">{t('dashboardTitle', 'Warehouse Operations Dashboard')}</h1>
           <p className="mt-1 text-sm text-ink-soft">{t('dashboardSubtitle', 'Monitor warehouse health and keep operations moving.')}</p>
         </div>
         <div className="flex items-center gap-3">
@@ -323,39 +333,41 @@ export default function Dashboard() {
           icon={Activity}
           value={computedStock.reorderQty}
           tone="neutral"
-          note={`${t('reorderQtyUnits', 'Units to order across')} ${computedStock.reorderAlerts} items`}
+          note={t('reorderQtyNote', '{quantity} units to order for {count} items')
+            .replace('{quantity}', String(computedStock.reorderQty))
+            .replace('{count}', String(computedStock.reorderAlerts))}
         />
       </div>
 
-      {/* Summary cards: Reduce Material, Lead Time & Stock Aging */}
+      {/* Summary cards: Excess Stock, Lead Time & Stock Age */}
       <div className="card grid divide-y divide-ink-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <SummaryCard
           loading={loading}
-          title={lang === 'id' ? 'Reduce Material' : 'Reduce Material'}
+          title={t('excessStockTitle', 'Excess Stock')}
           icon={ArrowDownCircle}
           value={computedStock.reduceMaterialQty}
           tone={computedStock.reduceMaterialQty > 0 ? 'warning' : 'success'}
           note={
             computedStock.reduceMaterialQty > 0
-              ? `${computedStock.reduceMaterialCount} ${lang === 'id' ? 'item melebihi batas max' : 'items over max limit'}`
-              : lang === 'id' ? 'Tidak ada kelebihan stok' : 'No excess stock to reduce'
+              ? `${computedStock.reduceMaterialCount} ${t('itemsOverMaxLimit', 'items over the maximum limit')}`
+              : t('noExcessStock', 'No excess stock')
           }
         />
         <SummaryCard
           loading={loading}
-          title={lang === 'id' ? 'Lead Time Barang' : 'Item Lead Time'}
+          title={t('averageItemLeadTime', 'Average Item Lead Time')}
           icon={Clock}
-          value={computedStock.avgLeadTimeDays !== null ? `${computedStock.avgLeadTimeDays} ${lang === 'id' ? 'hari' : 'days'}` : '-'}
+          value={computedStock.avgLeadTimeDays !== null ? `${computedStock.avgLeadTimeDays} ${t('daysWord', 'days')}` : '-'}
           tone="neutral"
-          note={lang === 'id' ? 'Estimasi waktu pengadaan/pemenuhan' : 'Estimated procurement/fulfillment time'}
+          note={t('estimatedProcurementTime', 'Estimated procurement or fulfillment time')}
         />
         <SummaryCard
           loading={loading}
-          title={lang === 'id' ? 'Stock Aging' : 'Stock Aging'}
+          title={t('oldestStockAge', 'Oldest Stock Age')}
           icon={Hourglass}
           value={computedStock.oldestAgingText}
           tone="neutral"
-          note={`${lang === 'id' ? 'Masuk sejak' : 'Arrived'}: ${computedStock.oldestArrivalLabel}`}
+          note={`${t('oldestStockReceived', 'Oldest recorded stock receipt')}: ${computedStock.oldestArrivalLabel}`}
         />
       </div>
 
@@ -372,7 +384,7 @@ export default function Dashboard() {
                 <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-brand-500" /> {t('completed', 'Completed')}</span>
                 <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-[#94A3B8]" /> {t('submitted', 'Submitted')}</span>
               </div>
-              <select className="input w-auto py-1.5" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">
+              <select className="input w-auto py-1.5" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label={t('period', 'Period')}>
                 {PERIODS.map((p) => (
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
@@ -384,7 +396,7 @@ export default function Dashboard() {
               <div className="flex h-60 items-center justify-center"><Spinner /></div>
             ) : (
               <ActivityChart
-                data={requestPoActivity}
+                data={chartActivity}
                 completedLabel={t('completed', 'Completed')}
                 submittedLabel={t('submitted', 'Submitted')}
               />
@@ -398,12 +410,12 @@ export default function Dashboard() {
           <p className="text-sm text-ink-soft">{t('assetHealthDesc', 'Current status across all zones')}</p>
           {assets ? (
             <div className="my-4 flex flex-1 flex-wrap items-center justify-center gap-5">
-              <AssetHealthChart assets={assets} />
+              <AssetHealthChart assets={assets} totalLabel={t('totalAssets', 'Total assets')} />
               <ul className="space-y-2.5 text-sm">
                 {['operational', 'maintenance', 'offline'].map((k) => (
                   <li key={k} className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full" style={{ background: HEALTH_COLORS[k] }} />
-                    <span className="w-24 capitalize text-ink-soft">{k}</span>
+                    <span className="w-24 capitalize text-ink-soft">{t(`asset${k[0].toUpperCase()}${k.slice(1)}Status`, k)}</span>
                     <span className="font-semibold text-ink">{assets[k]}</span>
                     <span className="text-xs text-ink-muted">{pct(assets[k], assets.total)}%</span>
                   </li>

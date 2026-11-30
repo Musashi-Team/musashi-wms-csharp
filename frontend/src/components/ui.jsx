@@ -18,20 +18,20 @@ const STATUS_STYLE = {
   offline: 'bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-300',
 };
 
-export function StatusBadge({ status }) {
+export function StatusBadge({ status, label }) {
   return (
     <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[status] || 'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-200'}`}>
-      {STATUS_LABEL[status] || status}
+      {label || STATUS_LABEL[status] || status}
     </span>
   );
 }
 
 const PRIORITY_DOT = { high: 'bg-brand-500', medium: 'bg-amber-400', low: 'bg-green-500' };
-export function PriorityBadge({ priority }) {
+export function PriorityBadge({ priority, label }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-sm">
       <span className={`h-1.5 w-1.5 rounded-full ${PRIORITY_DOT[priority] || 'bg-gray-400'}`} />
-      <span className="capitalize">{priority}</span>
+      <span className="capitalize">{label || priority}</span>
     </span>
   );
 }
@@ -78,23 +78,23 @@ export function FilterDropdown({ value, onChange, options, placeholder = 'All', 
 }
 
 /* ---------- Pagination ---------- */
-export function Pagination({ page, pageSize, count, onChange }) {
+export function Pagination({ page, pageSize, count, onChange, labels = {} }) {
   const pages = Math.max(1, Math.ceil(count / pageSize));
   const from = count ? (page - 1) * pageSize + 1 : 0;
   const to = Math.min(page * pageSize, count);
   return (
     <div className="flex items-center justify-between gap-3 border-t border-ink-line px-4 py-3 text-sm text-ink-soft">
       <span>
-        {from}-{to} of {count}
+        {from}-{to} {labels.of || 'of'} {count}
       </span>
       <div className="flex items-center gap-2">
-        <button className="btn-outline !px-2 !py-1.5" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Previous page">
+        <button className="btn-outline !px-2 !py-1.5" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={labels.previousPage || 'Previous page'}>
           <ChevronLeft size={16} />
         </button>
         <span>
           {page} / {pages}
         </span>
-        <button className="btn-outline !px-2 !py-1.5" disabled={page >= pages} onClick={() => onChange(page + 1)} aria-label="Next page">
+        <button className="btn-outline !px-2 !py-1.5" disabled={page >= pages} onClick={() => onChange(page + 1)} aria-label={labels.nextPage || 'Next page'}>
           <ChevronRight size={16} />
         </button>
       </div>
@@ -181,7 +181,7 @@ export function Modal({ open, title, onClose, children, size = 'md', footer }) {
   );
 }
 
-export function ConfirmDialog({ open, title = 'Konfirmasi', message, confirmLabel = 'Hapus', onConfirm, onClose, busy }) {
+export function ConfirmDialog({ open, title = 'Konfirmasi', message, confirmLabel = 'Hapus', cancelLabel = 'Batal', onConfirm, onClose, busy }) {
   return (
     <Modal
       open={open}
@@ -191,7 +191,7 @@ export function ConfirmDialog({ open, title = 'Konfirmasi', message, confirmLabe
       footer={
         <>
           <button className="btn-outline" onClick={onClose}>
-            Batal
+            {cancelLabel}
           </button>
           <button className="btn-primary" onClick={onConfirm} disabled={busy}>
             {busy && <Loader2 size={16} className="animate-spin" />} {confirmLabel}
