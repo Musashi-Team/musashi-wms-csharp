@@ -13,7 +13,7 @@ namespace MusashiWms.Api.Controllers;
 
 [ApiController]
 [Route("api/reports")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician, Roles.WarehouseStaff)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class ReportsController : ControllerBase
 {
     private readonly WmsDbContext _db;

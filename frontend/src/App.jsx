@@ -5,7 +5,9 @@ import { useAuth } from './context/AuthContext';
 import { FacilityProvider } from './context/FacilityContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { can } from './utils/permissions';
 import Assets from './pages/Assets';
+import Approval from './pages/Approval';
 import Dashboard from './pages/Dashboard';
 import Help from './pages/Help';
 import Inventory from './pages/Inventory';
@@ -32,6 +34,11 @@ function ProtectedRoutes() {
   );
 }
 
+function SuperAdminRoute({ children }) {
+  const { user } = useAuth();
+  return can(user, 'workOrderApprove') ? children : <Navigate to="/" replace />;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -42,6 +49,7 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/assets" element={<Assets />} />
             <Route path="/work-orders" element={<WorkOrders />} />
+            <Route path="/approval" element={<SuperAdminRoute><Approval /></SuperAdminRoute>} />
             <Route path="/maintenance" element={<Maintenance />} />
             <Route path="/inventory" element={<Inventory />} />
             <Route path="/reports" element={<Reports />} />

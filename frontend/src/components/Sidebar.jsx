@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { BarChart3, Box, Building2, CalendarClock, ChevronDown, Factory, HelpCircle, LayoutDashboard, Package, Settings, Wrench, X } from 'lucide-react';
+import { BarChart3, Box, Building2, CalendarClock, CheckSquare, ChevronDown, Factory, HelpCircle, LayoutDashboard, Package, Settings, Wrench, X } from 'lucide-react';
 import Logo from './Logo';
+import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
 import { useLanguage } from '../context/LanguageContext';
+import { can } from '../utils/permissions';
 
 const PLANT_STORAGE_KEY = 'musashi_selected_plant_v1';
 
@@ -32,6 +34,7 @@ function Item({ item, badge, onNavigate }) {
 }
 
 export default function Sidebar({ open, onClose, activeWorkOrders }) {
+  const { user } = useAuth();
   const { warehouses, warehouseId, current, select } = useFacility();
   const { t } = useLanguage();
   const [plantId, setPlantId] = useState(() => {
@@ -90,6 +93,7 @@ export default function Sidebar({ open, onClose, activeWorkOrders }) {
     { to: '/', label: t('dashboard', 'Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/assets', label: t('assets', 'Assets'), icon: Box },
     { to: '/work-orders', label: t('requestPo', 'Request PO'), icon: Wrench, badge: true },
+    ...(can(user, 'workOrderApprove') ? [{ to: '/approval', label: t('approval', 'Approval'), icon: CheckSquare }] : []),
     { to: '/maintenance', label: t('maintenance', 'Maintenance Plan'), icon: CalendarClock },
     { to: '/inventory', label: t('inventory', 'Inventory'), icon: Package },
     { to: '/reports', label: t('reports', 'Reports'), icon: BarChart3 },

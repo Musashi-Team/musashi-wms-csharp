@@ -13,6 +13,7 @@ const ROUTE_KEYS = {
   '/': 'dashboard',
   '/assets': 'assets',
   '/work-orders': 'workOrders',
+  '/approval': 'approval',
   '/maintenance': 'maintenance',
   '/inventory': 'inventory',
   '/reports': 'reports',
@@ -22,6 +23,7 @@ const ROUTE_KEYS = {
 
 const ROUTE_FALLBACKS = {
   '/work-orders': 'Request PO',
+  '/approval': 'Approval',
 };
 
 const LEVEL_DOT = { danger: 'bg-brand-500', warning: 'bg-amber-400', info: 'bg-blue-500' };

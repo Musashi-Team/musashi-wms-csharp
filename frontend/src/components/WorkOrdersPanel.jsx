@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowRight, CheckCircle2, Eye, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowRight, Eye, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import api, { errMsg, notifyChange } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
@@ -58,8 +58,8 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     page_size: pageSize,
   });
 
-  const canCreate = can(user, 'workOrders');
-  const canApprove = can(user, 'workOrderApprove');
+  const canCreate = can(user, 'workOrderCreate');
+  const canManage = can(user, 'workOrderUpdate');
 
   const reset = (fn) => (v) => {
     fn(v);
@@ -70,19 +70,6 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     setSearch(v);
     setPage(1);
     if (!compact) setSearchParams(v ? { search: v } : {});
-  };
-
-  const approveOrder = async (row) => {
-    setBusy(true);
-    try {
-      await api.patch(`/work-orders/${row.id}/`, { status: 'approved' });
-      toast.success(`Request PO ${row.wo_number} berhasil di-approve.`);
-      notifyChange();
-    } catch (e) {
-      toast.error(errMsg(e));
-    } finally {
-      setBusy(false);
-    }
   };
 
   const confirmDelete = async () => {
@@ -112,7 +99,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
           <span className="w-14 shrink-0 text-xs text-ink-muted">{r.wo_number}</span>
           <div>
             <p className="font-medium">{r.title}</p>
-            <p className="text-xs text-ink-muted">{r.asset_name || '-'}</p>
+            <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `Jumlah: ${r.quantity}`}</p>
           </div>
         </div>
       ) : <span className="text-xs font-medium">{r.wo_number}</span>
@@ -120,7 +107,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     ...(compact ? [] : [{ key: 'title', header: 'Request PO / Asset', render: (r) => (
       <div>
         <p className="font-medium">{r.title}</p>
-        <p className="text-xs text-ink-muted">{r.asset_name || '-'}</p>
+        <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `Jumlah: ${r.quantity}`}</p>
       </div>
     ) }]),
     { key: 'zone_name', header: 'Zone' },
@@ -129,26 +116,15 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     { key: 'due_date', header: dateHeader, render: (r) => <span className={r.status === 'overdue' ? 'font-medium text-brand-600' : ''}>{fmtDate(r.due_date)}</span> },
     { key: 'assigned_to_name', header: 'Assigned to' },
     { key: 'action', header: 'Action', className: 'text-right', render: (r) => (
-      <div className="flex justify-end gap-1">
+      <div className="flex items-center justify-end gap-1">
         {compact ? (
           <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setDetailId(r.id)} aria-label="View detail">
             <MoreHorizontal size={18} />
           </button>
         ) : (
           <>
-            {canApprove && r.status === 'open' && (
-              <button
-                className="rounded p-1.5 text-emerald-600 hover:bg-page"
-                onClick={() => approveOrder(r)}
-                disabled={busy}
-                title="Approve Request PO"
-                aria-label="Approve Request PO"
-              >
-                <CheckCircle2 size={16} />
-              </button>
-            )}
             <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setDetailId(r.id)} aria-label="View detail"><Eye size={16} /></button>
-            {canCreate && (
+            {canManage && (
               <>
                 <button className="rounded p-1.5 text-ink-muted hover:bg-page" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>
                 <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>

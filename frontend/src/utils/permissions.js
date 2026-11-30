@@ -1,28 +1,25 @@
 // Cermin dari accounts/permissions.py di backend. Backend tetap menjadi penentu akhir.
 const SUPER = 'super_admin';
 const WH = 'warehouse_admin';
-const SUP = 'maintenance_supervisor';
-const TECH = 'technician';
 const STAFF = 'warehouse_staff';
 
 export const ROLE_LABELS = {
   [SUPER]: 'Super Admin',
   [WH]: 'Warehouse Admin',
-  [SUP]: 'Maintenance Supervisor',
-  [TECH]: 'Technician',
-  [STAFF]: 'Warehouse Staff',
+  [STAFF]: 'Staff Warehouse',
 };
 
 export const PERMS = {
   users: [SUPER],
   warehouses: [SUPER, WH],
-  assets: [SUPER, WH, SUP],
+  assets: [SUPER, WH, STAFF],
   assetDelete: [SUPER, WH],
-  workOrders: [SUPER, WH, SUP],
-  workOrderUpdate: [SUPER, WH, SUP, TECH],
+  workOrders: [SUPER, WH, STAFF],
+  workOrderCreate: [SUPER, WH, STAFF],
+  workOrderUpdate: [SUPER, WH],
   workOrderApprove: [SUPER],
-  maintenance: [SUPER, WH, SUP],
-  maintenanceComplete: [SUPER, WH, SUP, TECH],
+  maintenance: [SUPER, WH, STAFF],
+  maintenanceComplete: [SUPER, WH, STAFF],
   inventory: [SUPER, WH, STAFF],
 };
 

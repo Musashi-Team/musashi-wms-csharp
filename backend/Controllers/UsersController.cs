@@ -71,6 +71,8 @@ public class UsersController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(req.Username))
             return BadRequest(new { username = new[] { "Username wajib diisi." } });
+        if (!string.IsNullOrWhiteSpace(req.Role) && !Roles.AllRoles.Contains(req.Role))
+            return BadRequest(new { role = new[] { "Role tidak tersedia." } });
         if (string.IsNullOrWhiteSpace(req.Password))
             return BadRequest(new { password = "Password wajib diisi." });
         if (req.Password.Length < 8)
@@ -103,6 +105,8 @@ public class UsersController : ControllerBase
     {
         var user = await _db.Users.Include(u => u.Warehouse).FirstOrDefaultAsync(u => u.Id == id);
         if (user is null) return NotFound();
+        if (!string.IsNullOrWhiteSpace(req.Role) && !Roles.AllRoles.Contains(req.Role))
+            return BadRequest(new { role = new[] { "Role tidak tersedia." } });
 
         if (!string.IsNullOrWhiteSpace(req.Username) && req.Username != user.Username)
         {

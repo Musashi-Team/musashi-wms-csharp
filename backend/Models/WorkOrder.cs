@@ -21,6 +21,29 @@ public class WorkOrder
     public int? AssetId { get; set; }
     public Asset? Asset { get; set; }
 
+    public int? InventoryItemId { get; set; }
+    public InventoryItem? InventoryItem { get; set; }
+
+    public int QuantityRequested { get; set; } = 1;
+    [MaxLength(20)]
+    public string ProductSku { get; set; } = string.Empty;
+    [MaxLength(160)]
+    public string ProductName { get; set; } = string.Empty;
+    [Required, EmailAddress, MaxLength(254)]
+    public string SupplierEmail { get; set; } = string.Empty;
+    public DateOnly OrderDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+    public bool IsUrgent { get; set; }
+    public int SupplierProcessingDays { get; set; } = 3;
+    public int ShippingDays { get; set; } = 3;
+    public int InboundDays { get; set; } = 2;
+    public DateTime? SupplierEmailSentAt { get; set; }
+
+    [NotMapped]
+    public int LeadTimeDays => 1 + SupplierProcessingDays + ShippingDays + InboundDays;
+
+    [NotMapped]
+    public DateOnly ExpectedArrivalDate => OrderDate.AddDays(LeadTimeDays);
+
     public int WarehouseId { get; set; }
     public Warehouse Warehouse { get; set; } = null!;
 
@@ -33,7 +56,7 @@ public class WorkOrder
     [Required, MaxLength(8)]
     public string Priority { get; set; } = "medium";
 
-    [Required, MaxLength(12)]
+    [Required, MaxLength(20)]
     public string Status { get; set; } = "open";
 
     public DateOnly DueDate { get; set; }
@@ -56,6 +79,9 @@ public class WorkOrder
     public static string GetStatusDisplay(string s) => s switch
     {
         "open" => "Open",
+        "pending_approval" => "Menunggu Persetujuan",
+        "approved" => "Disetujui",
+        "sending_to_supplier" => "Mengirim ke Supplier",
         "scheduled" => "Scheduled",
         "in_progress" => "In Progress",
         "completed" => "Completed",

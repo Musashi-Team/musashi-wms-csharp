@@ -1,7 +1,5 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using MusashiWms.Api.Common;
 using MusashiWms.Api.Data;
 using MusashiWms.Api.Models;
 
@@ -9,296 +7,304 @@ namespace MusashiWms.Api.Services;
 
 public class ExternalJsonDataService
 {
+    private static readonly HashSet<string> EnvelopeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "results", "data", "items", "records"
+    };
+
     private readonly IConfiguration _config;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<ExternalJsonDataService> _logger;
+    private readonly ExternalApiDataStore _dataStore;
 
     public ExternalJsonDataService(
         IConfiguration config,
         IHttpClientFactory httpClientFactory,
-        ILogger<ExternalJsonDataService> logger)
+        ILogger<ExternalJsonDataService> logger,
+        ExternalApiDataStore dataStore)
     {
         _config = config;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _dataStore = dataStore;
     }
 
-    public async Task LoadExternalDataAsync(WmsDbContext db, IPasswordHasher<User> hasher)
+    public async Task LoadExternalDataAsync(WmsDbContext db)
     {
         var url = _config["ExternalDatabaseApi:Url"] ?? "https://jsonconsole.com/api/large-5mb.json";
+        var timeoutSeconds = Math.Clamp(_config.GetValue<int?>("ExternalDatabaseApi:TimeoutSeconds") ?? 300, 10, 600);
         _logger.LogInformation("Mengunduh data dari External Database API: {Url}...", url);
 
+        List<ExternalApiCollection> collections;
         try
         {
             var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(30);
+            client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
 
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             response.EnsureSuccessStatusCode();
 
-            await using var stream = await response.Content.ReadAsStreamAsync();
-            using var doc = await JsonDocument.ParseAsync(stream);
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
 
-            var rows = ExtractRows(doc.RootElement);
-            if (rows.Count == 0)
-            {
-                _logger.LogWarning("Data dari external API kosong atau bukan array/list.");
-                return;
-            }
-
-            _logger.LogInformation("Berhasil membaca {Count} baris data dari External API.", rows.Count);
-
-            var wh = await db.Warehouses.FirstOrDefaultAsync(w => w.Code == "WH-EXT");
-            if (wh is null)
-            {
-                wh = new Warehouse
-                {
-                    Name = "Main Warehouse (External API)",
-                    Code = "WH-EXT",
-                    Address = "External API Data Store",
-                    IsActive = true,
-                    CreatedAt = DateTime.UtcNow
-                };
-                db.Warehouses.Add(wh);
-                await db.SaveChangesAsync();
-            }
-
-            var zone = await db.WarehouseZones.FirstOrDefaultAsync(z => z.WarehouseId == wh.Id && z.Code == "ZN-A");
-            if (zone is null)
-            {
-                zone = new WarehouseZone
-                {
-                    WarehouseId = wh.Id,
-                    Name = "Zone A",
-                    Code = "ZN-A",
-                    Description = "General Storage Zone"
-                };
-                db.WarehouseZones.Add(zone);
-                await db.SaveChangesAsync();
-            }
-
-            var categories = await db.AssetCategories.ToDictionaryAsync(c => c.Name, StringComparer.OrdinalIgnoreCase);
-            var distinctCategories = rows
-                .Select(r => GetString(r, "product.category", "category", "category_name", "type", "group"))
-                .Where(c => !string.IsNullOrWhiteSpace(c))
-                .Select(c => c!.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            foreach (var catName in distinctCategories)
-            {
-                if (!categories.ContainsKey(catName))
-                {
-                    var cat = new AssetCategory { Name = catName, Description = $"Category for {catName}" };
-                    categories[catName] = cat;
-                    db.AssetCategories.Add(cat);
-                }
-            }
-            await db.SaveChangesAsync();
-
-            var existingSkus = new HashSet<string>(
-                await db.InventoryItems.Select(i => i.Sku).ToListAsync(),
-                StringComparer.OrdinalIgnoreCase);
-            var existingAssetIds = new HashSet<string>(
-                await db.Assets.Select(a => a.AssetId).ToListAsync(),
-                StringComparer.OrdinalIgnoreCase);
-
-            var index = 0;
-            foreach (var row in rows)
-            {
-                index++;
-                var productObj = GetObject(row, "product", "item", "asset");
-                var src = productObj ?? row;
-
-                var rawId = GetString(src, "id", "uuid") ?? GetString(row, "id", "uuid") ?? index.ToString();
-                var name = GetString(src, "name", "title", "label")
-                    ?? GetString(row, "name", "title", "username", "email")
-                    ?? $"Record {rawId}";
-                var category = GetString(src, "category", "category_name", "type")
-                    ?? GetString(row, "category", "category_name", "type")
-                    ?? string.Empty;
-                var sku = (GetString(src, "sku", "code") ?? $"SKU-{rawId}").Trim();
-                var qty = GetInt(src, "stock", "quantity", "qty") ?? GetInt(row, "quantity", "qty") ?? 0;
-                var createdAt = GetDateTime(row, "created_at", "createdAt", "date") ?? DateTime.UtcNow;
-                var updatedAt = GetDateTime(row, "updated_at", "updatedAt") ?? createdAt;
-                var description = GetString(src, "description", "summary")
-                    ?? GetString(row, "description", "summary")
-                    ?? string.Empty;
-                var serialNumber = GetString(src, "serial_number", "serialNumber", "uuid")
-                    ?? GetString(row, "serial_number", "serialNumber", "uuid")
-                    ?? string.Empty;
-                var locationDetail = GetString(src, "location_detail", "locationDetail", "address")
-                    ?? GetString(row, "location_detail", "locationDetail", "address")
-                    ?? string.Empty;
-                var purchaseDate = GetDateOnly(src, "purchase_date", "purchaseDate")
-                    ?? GetDateOnly(row, "purchase_date", "purchaseDate");
-                var photo = GetString(src, "photo", "avatar", "image", "logo")
-                    ?? GetString(row, "photo", "avatar", "image", "logo");
-                var status = NormalizeStatus(GetString(src, "status") ?? GetString(row, "status"));
-                var condition = NormalizeCondition(GetString(src, "condition") ?? GetString(row, "condition"));
-                var rawJson = src.GetRawText();
-
-                if (existingSkus.Add(sku))
-                {
-                    db.InventoryItems.Add(new InventoryItem
-                    {
-                        WarehouseId = wh.Id,
-                        ZoneId = zone.Id,
-                        Sku = sku,
-                        Name = name,
-                        Category = category,
-                        Quantity = qty >= 0 ? qty : 0,
-                        Unit = GetString(src, "unit") ?? "pcs",
-                        MinStock = 0,
-                        MaxStock = 0,
-                        ReorderLevel = 0,
-                        ReorderQuantity = 0,
-                        Description = description,
-                        CreatedAt = createdAt,
-                        UpdatedAt = updatedAt
-                    });
-                }
-
-                var assetCode = GetString(src, "asset_id", "assetId")
-                    ?? GetString(row, "asset_id", "assetId")
-                    ?? $"AST-{index:D4}";
-
-                if (existingAssetIds.Add(assetCode))
-                {
-                    int? catId = !string.IsNullOrWhiteSpace(category) && categories.TryGetValue(category, out var c)
-                        ? c.Id
-                        : null;
-
-                    db.Assets.Add(new Asset
-                    {
-                        AssetId = assetCode,
-                        Name = name,
-                        CategoryId = catId,
-                        WarehouseId = wh.Id,
-                        ZoneId = zone.Id,
-                        LocationDetail = locationDetail,
-                        PurchaseDate = purchaseDate,
-                        Status = status,
-                        Condition = condition,
-                        Description = description,
-                        Photo = photo,
-                        SerialNumber = serialNumber,
-                        RawJson = rawJson,
-                        CreatedAt = createdAt,
-                        UpdatedAt = updatedAt
-                    });
-                }
-            }
-            await db.SaveChangesAsync();
-
-            var existingUsernames = new HashSet<string>(
-                await db.Users.Select(u => u.Username).ToListAsync(),
-                StringComparer.OrdinalIgnoreCase) { "admin" };
-
-            foreach (var row in rows)
-            {
-                var userObj = GetObject(row, "user", "owner", "created_by") ?? row;
-                var username = GetString(userObj, "username", "user_name", "email")?.Trim();
-                if (string.IsNullOrWhiteSpace(username) || !existingUsernames.Add(username)) continue;
-
-                var roleRaw = (GetString(userObj, "role") ?? "").ToLowerInvariant();
-                var role = roleRaw switch
-                {
-                    "admin" or "superadmin" or "super_admin" => Roles.SuperAdmin,
-                    "editor" or "manager" or "warehouse_admin" => Roles.WarehouseAdmin,
-                    _ => Roles.WarehouseStaff
-                };
-
-                var user = new User
-                {
-                    Username = username,
-                    FirstName = GetString(userObj, "first_name", "firstName", "name") ?? "User",
-                    LastName = GetString(userObj, "last_name", "lastName") ?? "",
-                    Email = GetString(userObj, "email") ?? $"{username}@external.api",
-                    Role = role,
-                    IsSuperuser = role == Roles.SuperAdmin,
-                    IsStaff = true,
-                    IsActive = GetBool(userObj, "is_active", "isActive") ?? true,
-                    WarehouseId = wh.Id,
-                    DateJoined = DateTime.UtcNow
-                };
-                user.PasswordHash = hasher.HashPassword(user, "Admin123!");
-                db.Users.Add(user);
-            }
-
-            await db.SaveChangesAsync();
-            _logger.LogInformation("Sinkronisasi External API dinamis selesai!");
+            collections = ExtractCollections(doc.RootElement);
+        }
+        catch (OperationCanceledException ex)
+        {
+            _dataStore.SetFailed($"Unduhan External API melewati batas waktu {timeoutSeconds} detik. Coba muat ulang.");
+            _logger.LogError(ex, "Timeout saat membaca External Database API ({Url}).", url);
+            return;
+        }
+        catch (JsonException ex)
+        {
+            _dataStore.SetFailed("Respons External API bukan JSON yang valid.");
+            _logger.LogError(ex, "Respons External Database API bukan JSON yang valid ({Url}).", url);
+            return;
         }
         catch (Exception ex)
         {
+            _dataStore.SetFailed("Gagal mengambil External API. Periksa URL dan koneksi backend.");
             _logger.LogError(ex, "Gagal memuat data dari External Database API ({Url}).", url);
+            return;
+        }
+
+        _dataStore.SetLoaded(collections);
+        _logger.LogInformation(
+            "External API berhasil dimuat: {CollectionSummary}",
+            string.Join(", ", collections.Select(collection => $"{collection.Name}={collection.Rows.Count}")));
+
+        var productCollection = FindCollection(collections, "product", "products");
+        if (productCollection is null) return;
+
+        try
+        {
+            await ImportProductsAsync(db, productCollection.Rows);
+        }
+        catch (Exception ex)
+        {
+            _dataStore.SetImportFailed("Data API berhasil dibaca, tetapi produk belum berhasil disinkronkan ke Inventory.");
+            _logger.LogError(ex, "Data API terbaca, tetapi import produk ke Inventory gagal.");
         }
     }
 
-    private static string NormalizeStatus(string? raw)
+    private static async Task ImportProductsAsync(WmsDbContext db, IReadOnlyList<JsonElement> products)
     {
-        return (raw ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "operational" or "active" or "online" => "operational",
-            "maintenance" or "repair" => "maintenance",
-            "offline" or "inactive" => "offline",
-            _ => "operational"
-        };
-    }
+        if (products.Count == 0) return;
 
-    private static string NormalizeCondition(string? raw)
-    {
-        return (raw ?? string.Empty).Trim().ToLowerInvariant() switch
+        var warehouse = await db.Warehouses
+            .Where(item => item.IsActive)
+            .OrderBy(item => item.Id)
+            .FirstOrDefaultAsync();
+        if (warehouse is null)
         {
-            "excellent" => "excellent",
-            "good" => "good",
-            "fair" => "fair",
-            "poor" => "poor",
-            _ => "good"
-        };
-    }
-
-    private static List<JsonElement> ExtractRows(JsonElement root)
-    {
-        if (root.ValueKind == JsonValueKind.Array)
-            return root.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
-
-        if (root.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var propName in new[] { "results", "data", "items", "records" })
+            warehouse = new Warehouse
             {
-                if (TryGetPropertyCaseInsensitive(root, propName, out var el) && el.ValueKind == JsonValueKind.Array)
-                    return el.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+                Name = "Main Warehouse",
+                Code = "WH-MAIN",
+                Address = "Main Warehouse",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Warehouses.Add(warehouse);
+            await db.SaveChangesAsync();
+        }
+
+        var zone = await db.WarehouseZones
+            .FirstOrDefaultAsync(item => item.WarehouseId == warehouse.Id && item.Code == "ZN-A");
+        if (zone is null)
+        {
+            zone = new WarehouseZone
+            {
+                WarehouseId = warehouse.Id,
+                Name = "Zone A",
+                Code = "ZN-A",
+                Description = "General Storage Zone"
+            };
+            db.WarehouseZones.Add(zone);
+            await db.SaveChangesAsync();
+        }
+
+        var categories = await db.AssetCategories.ToDictionaryAsync(
+            category => category.Name,
+            StringComparer.OrdinalIgnoreCase);
+        var productsByCategory = products
+            .Select(product => (Product: product, Category: GetString(product, "category", "category_name", "type")?.Trim()))
+            .ToList();
+
+        foreach (var categoryName in productsByCategory
+                     .Select(item => item.Category)
+                     .Where(name => !string.IsNullOrWhiteSpace(name))
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (categories.ContainsKey(categoryName!)) continue;
+            var category = new AssetCategory
+            {
+                Name = categoryName!,
+                Description = $"Category for {categoryName}"
+            };
+            categories[categoryName!] = category;
+            db.AssetCategories.Add(category);
+        }
+        await db.SaveChangesAsync();
+
+        var existingSkus = new HashSet<string>(
+            await db.InventoryItems.Select(item => item.Sku).ToListAsync(),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (product, category) in productsByCategory)
+        {
+            var name = GetString(product, "name", "title", "label");
+            var rawId = GetString(product, "id", "uuid");
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(rawId)) continue;
+
+            var sku = (GetString(product, "sku", "code") ?? $"SKU-{rawId}").Trim();
+            if (!existingSkus.Add(sku)) continue;
+
+            var categoryId = !string.IsNullOrWhiteSpace(category) && categories.TryGetValue(category, out var existingCategory)
+                ? existingCategory.Id
+                : (int?)null;
+
+            db.InventoryItems.Add(new InventoryItem
+            {
+                WarehouseId = warehouse.Id,
+                ZoneId = zone.Id,
+                Sku = sku,
+                Name = name,
+                Category = category ?? string.Empty,
+                Quantity = Math.Max(0, GetInt(product, "stock", "quantity", "qty") ?? 0),
+                Unit = GetString(product, "unit") ?? "pcs",
+                MinStock = 0,
+                MaxStock = 0,
+                ReorderLevel = 0,
+                ReorderQuantity = 0,
+                Description = GetString(product, "description", "summary") ?? string.Empty,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    private static List<ExternalApiCollection> ExtractCollections(JsonElement root)
+    {
+        var rowsByCollection = new Dictionary<string, List<JsonElement>>(StringComparer.OrdinalIgnoreCase);
+        var identitiesByCollection = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(string name, IEnumerable<JsonElement> rows)
+        {
+            if (!rowsByCollection.TryGetValue(name, out var collectionRows))
+            {
+                collectionRows = [];
+                rowsByCollection[name] = collectionRows;
+                identitiesByCollection[name] = new HashSet<string>(StringComparer.Ordinal);
+            }
+
+            var identities = identitiesByCollection[name];
+            foreach (var row in rows.Where(item => item.ValueKind == JsonValueKind.Object))
+            {
+                var identity = GetString(row, "id", "uuid", "sku", "code") ?? row.GetRawText();
+                if (identities.Add(identity))
+                    collectionRows.Add(row.Clone());
             }
         }
-        return [];
+
+        void VisitObject(JsonElement obj)
+        {
+            foreach (var property in obj.EnumerateObject())
+            {
+                if (property.Value.ValueKind == JsonValueKind.Array)
+                {
+                    var values = property.Value.EnumerateArray()
+                        .Where(item => item.ValueKind == JsonValueKind.Object)
+                        .ToList();
+                    if (values.Count == 0) continue;
+
+                    if (EnvelopeNames.Contains(property.Name))
+                    {
+                        foreach (var value in values) VisitRow(value);
+                    }
+                    else
+                    {
+                        Add(property.Name, values);
+                    }
+                }
+                else if (property.Value.ValueKind == JsonValueKind.Object)
+                {
+                    if (TryGetPropertyCaseInsensitive(property.Value, "id", out _)
+                        || TryGetPropertyCaseInsensitive(property.Value, "uuid", out _))
+                    {
+                        Add(property.Name, [property.Value]);
+                    }
+                    else
+                    {
+                        VisitObject(property.Value);
+                    }
+                }
+            }
+        }
+
+        void VisitRow(JsonElement row)
+        {
+            var nestedCollectionCount = 0;
+            foreach (var property in row.EnumerateObject())
+            {
+                if (property.Value.ValueKind == JsonValueKind.Object
+                    && (TryGetPropertyCaseInsensitive(property.Value, "id", out _)
+                        || TryGetPropertyCaseInsensitive(property.Value, "uuid", out _)))
+                {
+                    Add(property.Name, [property.Value]);
+                    nestedCollectionCount++;
+                }
+            }
+
+            if (nestedCollectionCount == 0)
+                Add("records", [row]);
+        }
+
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in root.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object))
+                VisitRow(row);
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            VisitObject(root);
+            if (rowsByCollection.Count == 0
+                && (TryGetPropertyCaseInsensitive(root, "id", out _) || TryGetPropertyCaseInsensitive(root, "uuid", out _)))
+                Add("records", [root]);
+        }
+
+        return rowsByCollection.Select(pair => new ExternalApiCollection
+        {
+            Name = pair.Key,
+            Columns = pair.Value
+                .SelectMany(row => row.EnumerateObject().Select(property => property.Name))
+                .Distinct(StringComparer.Ordinal)
+                .ToList(),
+            Rows = pair.Value
+        }).ToList();
     }
 
-    private static JsonElement? GetObject(JsonElement obj, params string[] paths)
-    {
-        foreach (var path in paths)
-        {
-            if (TryResolvePath(obj, path, out var el) && el.ValueKind == JsonValueKind.Object)
-                return el;
-        }
-        return null;
-    }
+    private static ExternalApiCollection? FindCollection(
+        IEnumerable<ExternalApiCollection> collections,
+        params string[] names) =>
+        collections.FirstOrDefault(collection => names.Contains(collection.Name, StringComparer.OrdinalIgnoreCase));
 
     private static string? GetString(JsonElement obj, params string[] paths)
     {
         foreach (var path in paths)
         {
-            if (!TryResolvePath(obj, path, out var el)) continue;
-            switch (el.ValueKind)
+            if (!TryResolvePath(obj, path, out var element)) continue;
+            if (element.ValueKind == JsonValueKind.String)
             {
-                case JsonValueKind.String:
-                    var s = el.GetString();
-                    if (!string.IsNullOrWhiteSpace(s)) return s;
-                    break;
-                case JsonValueKind.Number:
-                case JsonValueKind.True:
-                case JsonValueKind.False:
-                    return el.ToString();
+                var value = element.GetString();
+                if (!string.IsNullOrWhiteSpace(value)) return value;
+            }
+            else if (element.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+            {
+                return element.ToString();
             }
         }
         return null;
@@ -308,41 +314,9 @@ public class ExternalJsonDataService
     {
         foreach (var path in paths)
         {
-            if (!TryResolvePath(obj, path, out var el)) continue;
-            if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var n)) return n;
-            if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), out var parsed)) return parsed;
-        }
-        return null;
-    }
-
-    private static bool? GetBool(JsonElement obj, params string[] paths)
-    {
-        foreach (var path in paths)
-        {
-            if (!TryResolvePath(obj, path, out var el)) continue;
-            if (el.ValueKind == JsonValueKind.True) return true;
-            if (el.ValueKind == JsonValueKind.False) return false;
-            if (el.ValueKind == JsonValueKind.String && bool.TryParse(el.GetString(), out var b)) return b;
-        }
-        return null;
-    }
-
-    private static DateTime? GetDateTime(JsonElement obj, params string[] paths)
-    {
-        foreach (var path in paths)
-        {
-            if (!TryResolvePath(obj, path, out var el) || el.ValueKind != JsonValueKind.String) continue;
-            if (DateTime.TryParse(el.GetString(), out var dt)) return dt.ToUniversalTime();
-        }
-        return null;
-    }
-
-    private static DateOnly? GetDateOnly(JsonElement obj, params string[] paths)
-    {
-        foreach (var path in paths)
-        {
-            if (!TryResolvePath(obj, path, out var el) || el.ValueKind != JsonValueKind.String) continue;
-            if (DateOnly.TryParse(el.GetString(), out var d)) return d;
+            if (!TryResolvePath(obj, path, out var element)) continue;
+            if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var value)) return value;
+            if (element.ValueKind == JsonValueKind.String && int.TryParse(element.GetString(), out var parsed)) return parsed;
         }
         return null;
     }
@@ -352,7 +326,8 @@ public class ExternalJsonDataService
         result = current;
         foreach (var segment in path.Split('.'))
         {
-            if (result.ValueKind != JsonValueKind.Object || !TryGetPropertyCaseInsensitive(result, segment, out var next))
+            if (result.ValueKind != JsonValueKind.Object
+                || !TryGetPropertyCaseInsensitive(result, segment, out var next))
             {
                 result = default;
                 return false;
@@ -367,11 +342,11 @@ public class ExternalJsonDataService
         if (obj.ValueKind == JsonValueKind.Object)
         {
             if (obj.TryGetProperty(name, out value)) return true;
-            foreach (var prop in obj.EnumerateObject())
+            foreach (var property in obj.EnumerateObject())
             {
-                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
                 {
-                    value = prop.Value;
+                    value = property.Value;
                     return true;
                 }
             }

@@ -55,19 +55,19 @@ musashi-wms-C#/
 
 ### Menggunakan SQLite (Default)
 
-Database SQLite (`musashi_wms.db`) serta akun bawaan Super Admin akan diinisialisasi secara otomatis saat aplikasi pertama kali dijalankan.
+Database SQLite persisten (`musashi_wms_app.db` di folder content root backend) serta satu akun bootstrap Super Admin akan diinisialisasi saat aplikasi pertama kali dijalankan. File lama `musashi_wms.db` tidak digunakan atau diubah.
 
 ```bash
-cd backend-dotnet
+cd backend
 
-# Menjalankan backend (otomatis restore, build, migrate DB, dan seed akun default)
+# Menjalankan backend (otomatis restore, build, membuat database, dan seed akun bootstrap)
 dotnet run
 ```
 
 Aplikasi backend akan berjalan di **`http://127.0.0.1:8000`**.
 
 #### Perintah Opsi Tambahan (CLI Flags):
-* **Reset Database & Seed Ulang:**
+* **Hapus seluruh data database aktif dan seed ulang:**
   ```bash
   dotnet run -- --seed-reset
   ```
@@ -75,6 +75,25 @@ Aplikasi backend akan berjalan di **`http://127.0.0.1:8000`**.
   ```bash
   dotnet run -- --seed-only
   ```
+
+### Data External API
+
+Backend membaca URL pada `ExternalDatabaseApi:Url` saat startup. Waktu unduh dan parsing diatur oleh `ExternalDatabaseApi:TimeoutSeconds` (default 120 detik). Data object `product` diimpor ke Inventory pada warehouse aktif pertama; collection API ditampilkan dengan nama kolom dan field asli. Pada halaman Assets, dropdown collection mengganti isi satu tabel (termasuk aset yang tersimpan); collection `org`, `organization`, atau `user` tidak digunakan untuk membuat akun atau role. Form tambah aset memakai schema product API yang tersedia. Status pemuatan dapat diperiksa melalui `GET /api/external-data/status/`.
+
+### Email Persetujuan Request PO
+
+Checkbox approval Super Admin mengirim detail PO ke alamat email yang diisi pada Request PO. Approval hanya mengubah status menjadi `approved` setelah email berhasil dikirim. Atur konfigurasi SMTP berikut di PowerShell sebelum menjalankan backend:
+
+```powershell
+$env:SupplierEmail__Smtp__Host = "smtp.gmail.com"
+$env:SupplierEmail__Smtp__Port = "587"
+$env:SupplierEmail__Smtp__From = "wms@example.com"
+$env:SupplierEmail__Smtp__Username = "wms@example.com"
+$env:SupplierEmail__Smtp__Password = "password-aplikasi"
+dotnet run
+```
+
+Username dan password boleh dihilangkan jika server SMTP tidak memakai autentikasi. Jangan simpan kredensial SMTP di source control. Status PO berubah menjadi `approved` hanya setelah email berhasil dikirim.
 
 ### Menggunakan PostgreSQL (Opsional)
 

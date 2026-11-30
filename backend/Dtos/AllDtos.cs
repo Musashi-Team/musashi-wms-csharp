@@ -294,6 +294,21 @@ public class WorkOrderDto
     public int? Asset { get; set; }
     public string? AssetName { get; set; }
     public string? AssetCode { get; set; }
+    public int? InventoryItem { get; set; }
+    public string? InventoryItemName { get; set; }
+    public string? InventoryItemSku { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string ProductSku { get; set; } = string.Empty;
+    public string SupplierEmail { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+    public DateOnly OrderDate { get; set; }
+    public bool IsUrgent { get; set; }
+    public int SupplierProcessingDays { get; set; }
+    public int ShippingDays { get; set; }
+    public int InboundDays { get; set; }
+    public int LeadTimeDays { get; set; }
+    public DateOnly ExpectedArrivalDate { get; set; }
+    public DateTime? SupplierEmailSentAt { get; set; }
     public int Warehouse { get; set; }
     public string WarehouseName { get; set; } = string.Empty;
     public int? Zone { get; set; }
@@ -316,6 +331,14 @@ public class WorkOrderWriteRequest
     public string? Title { get; set; }
     public string? Description { get; set; }
     public int? Asset { get; set; }
+    public int? InventoryItem { get; set; }
+    public int? Quantity { get; set; }
+    public string? SupplierEmail { get; set; }
+    public DateOnly? OrderDate { get; set; }
+    public bool? IsUrgent { get; set; }
+    public int? SupplierProcessingDays { get; set; }
+    public int? ShippingDays { get; set; }
+    public int? InboundDays { get; set; }
     public int? Warehouse { get; set; }
     public int? Zone { get; set; }
     public string? WoType { get; set; }

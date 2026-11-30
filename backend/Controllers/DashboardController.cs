@@ -10,7 +10,7 @@ namespace MusashiWms.Api.Controllers;
 
 [ApiController]
 [Route("api/dashboard")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician, Roles.WarehouseStaff)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class DashboardController : ControllerBase
 {
     private readonly WmsDbContext _db;

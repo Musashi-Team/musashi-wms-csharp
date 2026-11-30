@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, ImageIcon, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import api, { errMsg, fieldErrors, notifyChange } from '../api/client';
-import { ConfirmDialog, DataTable, FilterDropdown, FormInput, FormSelect, FormTextarea, Modal, Pagination, SearchInput, Spinner, StatusBadge, Field } from '../components/ui';
+import { ConfirmDialog, FilterDropdown, FormInput, FormSelect, FormTextarea, Modal, SearchInput, Spinner, StatusBadge, Field } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -10,6 +10,8 @@ import useList from '../hooks/useList';
 import useLookups from '../hooks/useLookups';
 import { fmtDate, fmtDateTime } from '../utils/format';
 import { can } from '../utils/permissions';
+import { collectApiKeys, formatFieldLabel, getEditableApiFields } from '../utils/assetApiFields';
+import ExternalApiTables from '../components/ExternalApiTables';
 
 const STATUS = [
   { value: 'operational', label: 'Operational' },
@@ -22,42 +24,6 @@ const CONDITION = [
   { value: 'fair', label: 'Fair' },
   { value: 'poor', label: 'Poor' },
 ];
-
-const READONLY_OR_SYSTEM_KEYS = new Set([
-  'id',
-  'created_at',
-  'updated_at',
-  'createdAt',
-  'updatedAt',
-  'category_name',
-  'warehouse_name',
-  'zone_name',
-  'condition_display',
-  'status_display',
-]);
-
-function formatFieldLabel(key) {
-  return String(key || '')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function collectApiKeys(rows) {
-  if (!Array.isArray(rows) || rows.length === 0) return [];
-  const seen = new Set();
-  const keys = [];
-  for (const row of rows) {
-    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-    for (const k of Object.keys(row)) {
-      if (!seen.has(k)) {
-        seen.add(k);
-        keys.push(k);
-      }
-    }
-  }
-  return keys;
-}
 
 function renderAnyValue(key, val, row) {
   if (key === 'status' && typeof val === 'string' && ['operational', 'maintenance', 'offline'].includes(val.toLowerCase())) {
@@ -99,66 +65,6 @@ function renderAnyValue(key, val, row) {
   return <span className="whitespace-nowrap">{String(val)}</span>;
 }
 
-function DragScrollTableWrapper({ children }) {
-  const containerRef = useRef(null);
-  const dragState = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
-
-  const onMouseDown = (e) => {
-    if (e.button !== 0 || e.target.closest('button, a, input, select, textarea, label')) return;
-    const el = containerRef.current;
-    if (!el) return;
-    dragState.current = {
-      active: true,
-      startX: e.pageX - el.offsetLeft,
-      scrollLeft: el.scrollLeft,
-      moved: false,
-    };
-  };
-
-  const onMouseMove = (e) => {
-    if (!dragState.current.active) return;
-    const el = containerRef.current;
-    if (!el) return;
-    const x = e.pageX - el.offsetLeft;
-    const walk = x - dragState.current.startX;
-    if (Math.abs(walk) > 4) {
-      dragState.current.moved = true;
-    }
-    if (dragState.current.moved) {
-      e.preventDefault();
-      el.scrollLeft = dragState.current.scrollLeft - walk;
-    }
-  };
-
-  const stopDrag = () => {
-    dragState.current.active = false;
-    setTimeout(() => {
-      dragState.current.moved = false;
-    }, 0);
-  };
-
-  const onClickCapture = (e) => {
-    if (dragState.current.moved) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  return (
-    <div
-      ref={containerRef}
-      onMouseDown={onMouseDown}
-      onMouseMove={onMouseMove}
-      onMouseUp={stopDrag}
-      onMouseLeave={stopDrag}
-      onClickCapture={onClickCapture}
-      className="w-full cursor-grab overflow-x-auto select-none active:cursor-grabbing"
-    >
-      {children}
-    </div>
-  );
-}
-
 function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
   const { warehouseId } = useFacility();
   const toast = useToast();
@@ -172,11 +78,9 @@ function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
   // Hanya buat input dari field yang memang ada di data API
   const formFields = useMemo(() => {
     const source = asset || sampleItem || {};
-    return apiKeys.filter((k) => {
-      if (!k || k === '__action_col__' || READONLY_OR_SYSTEM_KEYS.has(k)) return false;
-      if (k in source && typeof source[k] === 'object' && source[k] !== null) return false;
-      return true;
-    });
+    return apiKeys.length
+      ? getEditableApiFields(apiKeys, source)
+      : ['name', 'category', 'serial_number', 'location_detail', 'purchase_date', 'condition', 'status', 'description'];
   }, [asset, sampleItem, apiKeys]);
 
   const hasPhotoField = useMemo(() => apiKeys.includes('photo'), [apiKeys]);
@@ -269,7 +173,7 @@ function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
       );
     }
 
-    if (key === 'category') {
+    if (key === 'category' && (typeof sampleVal === 'number' || (asset && typeof asset.category === 'number'))) {
       return (
         <div key={key}>
           <FormSelect
@@ -362,6 +266,7 @@ function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
         key={key}
         label={label}
         type={isNum ? 'number' : 'text'}
+        step={isNum ? 'any' : undefined}
         value={val}
         onChange={set(key)}
         error={errors[key]}
@@ -476,6 +381,8 @@ export default function Assets() {
   const [viewing, setViewing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [apiCollections, setApiCollections] = useState([]);
+  const [selectedTable, setSelectedTable] = useState(null);
 
   const { results, count, loading, error } = useList('/assets/', { warehouse: warehouseId, search, status, category, condition, page, page_size: 10 });
   const canEdit = can(user, 'assets');
@@ -496,31 +403,32 @@ export default function Assets() {
     }
   };
 
-  const apiKeys = useMemo(() => collectApiKeys(results), [results]);
+  const productCollection = useMemo(
+    () => apiCollections.find((collection) => collection.name?.toLowerCase() === 'product') || apiCollections[0],
+    [apiCollections]
+  );
+  const productSample = productCollection?.rows?.[0] || null;
+  const apiKeys = useMemo(
+    () => [...new Set([...collectApiKeys(results), ...(productCollection?.columns || [])])],
+    [results, productCollection]
+  );
+  const isViewingLocal = selectedTable?.isLocal === true;
+  const localCollection = useMemo(() => ({
+    name: 'Aset tersimpan',
+    count,
+    columns: apiKeys,
+    rows: results || [],
+  }), [apiKeys, count, results]);
 
-  const columns = useMemo(() => {
-    const dynamicCols = apiKeys.map((key, idx) => ({
-      key: `col_${idx}_${key}`,
-      header: formatFieldLabel(key),
-      render: (r) => renderAnyValue(key, r?.[key], r),
-    }));
-
-    return [
-      ...dynamicCols,
-      {
-        key: '__action_col__',
-        header: 'Action',
-        className: 'text-right whitespace-nowrap',
-        render: (r) => (
-          <div className="flex justify-end gap-1">
-            <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setViewing(r)} aria-label="Detail"><Eye size={16} /></button>
-            {canEdit && r?.id !== undefined && <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>}
-            {canDelete && r?.id !== undefined && <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>}
-          </div>
-        ),
-      },
-    ];
-  }, [apiKeys, canEdit, canDelete]);
+  const onCollectionsLoaded = useCallback((collections) => setApiCollections(collections), []);
+  const onSelectionChange = useCallback((collection) => setSelectedTable(collection), []);
+  const renderLocalActions = useCallback((r) => (
+    <div className="flex justify-end gap-1">
+      <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setViewing(r)} aria-label="Detail"><Eye size={16} /></button>
+      {canEdit && r?.id !== undefined && <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditing(r)} aria-label="Edit"><Pencil size={16} /></button>}
+      {canDelete && r?.id !== undefined && <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeleting(r)} aria-label="Delete"><Trash2 size={16} /></button>}
+    </div>
+  ), [canEdit, canDelete]);
 
   return (
     <div className="space-y-6">
@@ -535,20 +443,34 @@ export default function Assets() {
       <section className="card">
         <div className="flex flex-wrap items-center gap-2 p-4">
           <SearchInput value={search} onChange={reset(setSearch)} placeholder={t('searchAssets', 'Cari nama, ID, serial number...')} className="w-full sm:w-72" />
-          <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS} placeholder={t('allStatus', 'All status')} />
-          <FilterDropdown value={category} onChange={reset(setCategory)} options={categories.map((c) => ({ value: c.id, label: c.name }))} placeholder={t('allCategories', 'All categories')} />
-          <FilterDropdown value={condition} onChange={reset(setCondition)} options={CONDITION} placeholder={t('allConditions', 'All conditions')} />
+          {isViewingLocal && (
+            <>
+              <FilterDropdown value={status} onChange={reset(setStatus)} options={STATUS} placeholder={t('allStatus', 'All status')} />
+              <FilterDropdown value={category} onChange={reset(setCategory)} options={categories.map((c) => ({ value: c.id, label: c.name }))} placeholder={t('allCategories', 'All categories')} />
+              <FilterDropdown value={condition} onChange={reset(setCondition)} options={CONDITION} placeholder={t('allConditions', 'All conditions')} />
+            </>
+          )}
         </div>
-        <DragScrollTableWrapper>
-          <DataTable columns={columns} rows={results} loading={loading} error={error} empty="Belum ada aset." />
-        </DragScrollTableWrapper>
-        <Pagination page={page} pageSize={10} count={count} onChange={setPage} />
+        {isViewingLocal && (loading || error) && (
+          <div className="px-4 pb-4 text-sm text-ink-muted">{loading ? 'Memuat aset...' : error}</div>
+        )}
+        <ExternalApiTables
+          title="Assets"
+          localCollection={localCollection}
+          localPage={page}
+          localPageSize={10}
+          onLocalPageChange={setPage}
+          onCollectionsLoaded={onCollectionsLoaded}
+          onSelectionChange={onSelectionChange}
+          renderLocalActions={renderLocalActions}
+          search={search}
+        />
       </section>
 
       <AssetForm
         open={editing !== undefined}
         asset={editing}
-        sampleItem={results?.[0] || null}
+        sampleItem={productSample || results?.[0] || null}
         apiKeys={apiKeys}
         onClose={() => setEditing(undefined)}
       />

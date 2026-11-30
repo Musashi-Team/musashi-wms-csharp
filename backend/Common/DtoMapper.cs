@@ -110,8 +110,15 @@ public static class DtoMapper
                             _ => prop.Value.GetRawText()
                         };
                     }
-                    // Pastikan id internal database tetap tersedia untuk aksi detail/edit/delete di UI
+                    // Gunakan data kanonik aplikasi agar dropdown dan aksi tetap konsisten
+                    // meskipun RawJson eksternal tidak memiliki field aset bawaan.
                     dict["id"] = a.Id;
+                    dict["asset_id"] = a.AssetId;
+                    dict["name"] = a.Name;
+                    dict["warehouse"] = a.WarehouseId;
+                    dict["warehouse_name"] = a.Warehouse?.Name ?? string.Empty;
+                    dict["zone"] = a.ZoneId;
+                    dict["zone_name"] = a.Zone?.Name;
                     return dict;
                 }
             }
@@ -242,6 +249,21 @@ public static class DtoMapper
         Asset = w.AssetId,
         AssetName = w.Asset?.Name,
         AssetCode = w.Asset?.AssetId,
+        InventoryItem = w.InventoryItemId,
+        InventoryItemName = w.ProductName,
+        InventoryItemSku = w.ProductSku,
+        ProductName = w.ProductName,
+        ProductSku = w.ProductSku,
+        SupplierEmail = w.SupplierEmail,
+        Quantity = w.QuantityRequested,
+        OrderDate = w.OrderDate,
+        IsUrgent = w.IsUrgent,
+        SupplierProcessingDays = w.SupplierProcessingDays,
+        ShippingDays = w.ShippingDays,
+        InboundDays = w.InboundDays,
+        LeadTimeDays = w.LeadTimeDays,
+        ExpectedArrivalDate = w.ExpectedArrivalDate,
+        SupplierEmailSentAt = w.SupplierEmailSentAt,
         Warehouse = w.WarehouseId,
         WarehouseName = w.Warehouse?.Name ?? string.Empty,
         Zone = w.ZoneId,

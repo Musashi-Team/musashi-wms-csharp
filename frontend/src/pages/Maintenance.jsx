@@ -59,7 +59,7 @@ function PlanForm({ open, plan, onClose }) {
     }
   };
 
-  const techs = users.filter((u) => ['technician', 'maintenance_supervisor'].includes(u.role));
+  const techs = users.filter((u) => u.role === 'warehouse_staff');
   return (
     <Modal open={open} onClose={onClose} size="lg" title={plan ? 'Edit jadwal maintenance' : 'Buat jadwal maintenance'}
       footer={<><button className="btn-outline" onClick={onClose}>Batal</button><button type="submit" form="plan-form" className="btn-primary" disabled={saving}>{saving && <Loader2 size={16} className="animate-spin" />} Simpan</button></>}>
@@ -184,7 +184,7 @@ function Plans() {
     { key: 'frequency_display', header: 'Frequency' },
     { key: 'next_date', header: 'Next date', render: (r) => fmtDate(r.next_date) },
     { key: 'priority', header: 'Priority', render: (r) => <PriorityBadge priority={r.priority} /> },
-    { key: 'assigned_to_name', header: 'Technician' },
+    { key: 'assigned_to_name', header: 'Assigned staff' },
     { key: 'is_active', header: 'State', render: (r) => <span className={`text-xs font-medium ${r.is_active ? 'text-green-700' : 'text-ink-muted'}`}>{r.is_active ? 'Active' : 'Finished'}</span> },
     { key: 'action', header: 'Action', className: 'text-right', render: (r) => (
       <div className="flex justify-end gap-1">

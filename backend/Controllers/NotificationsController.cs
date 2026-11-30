@@ -7,7 +7,7 @@ namespace MusashiWms.Api.Controllers;
 
 [ApiController]
 [Route("api/notifications")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician, Roles.WarehouseStaff)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class NotificationsController : ControllerBase
 {
     private readonly WmsDbContext _db;

@@ -100,6 +100,7 @@ public class WmsDbContext : DbContext
         {
             e.HasIndex(w => w.WoNumber).IsUnique();
             e.HasOne(w => w.Asset).WithMany(a => a.WorkOrders).HasForeignKey(w => w.AssetId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(w => w.InventoryItem).WithMany().HasForeignKey(w => w.InventoryItemId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(w => w.Warehouse).WithMany(wh => wh.WorkOrders).HasForeignKey(w => w.WarehouseId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(w => w.Zone).WithMany().HasForeignKey(w => w.ZoneId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(w => w.AssignedTo).WithMany().HasForeignKey(w => w.AssignedToId).OnDelete(DeleteBehavior.SetNull);

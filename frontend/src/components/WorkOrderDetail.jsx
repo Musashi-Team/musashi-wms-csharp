@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, FileText, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
+import { FileText, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 import api, { errMsg, notifyChange } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -43,12 +43,12 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
     if (workOrderId) load();
   }, [workOrderId, load]);
 
-  const isSuperAdmin = can(user, 'workOrderApprove');
-  const canUpdate = wo && can(user, 'workOrderUpdate') && (user.role !== 'technician' || wo.assigned_to === user.id);
-  const canApprove = wo && isSuperAdmin && wo.status === 'open';
+  const canUpdate = wo && can(user, 'workOrderUpdate');
 
   const availableStatusOptions = STATUS_OPTIONS.filter(
-    (opt) => opt.value !== 'approved' || isSuperAdmin
+    (opt) => wo?.status === 'pending_approval'
+      ? opt.value === 'pending_approval'
+      : opt.value !== 'approved'
   );
 
   const patch = async (data, okMsg) => {
@@ -104,32 +104,25 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
             <Row label="Status"><StatusBadge status={wo.status} /></Row>
             <Row label="Priority"><PriorityBadge priority={wo.priority} /></Row>
             <Row label="Type"><span className="capitalize">{wo.wo_type}</span></Row>
+            <Row label="Quantity">{wo.quantity}</Row>
+            <Row label="Product">{wo.product_sku && `${wo.product_sku} - ${wo.product_name}`}</Row>
+            <Row label="Email supplier">{wo.supplier_email}</Row>
+            <Row label="Tanggal pemesanan">{fmtDate(wo.order_date)}</Row>
+            <Row label="Urgensi">{wo.is_urgent ? 'Urgent' : 'Normal'}</Row>
+            <Row label="Pemrosesan supplier">{`${wo.supplier_processing_days} hari`}</Row>
+            <Row label="Pengiriman ke gudang">{`${wo.shipping_days} hari`}</Row>
+            <Row label="Inbound">{`${wo.inbound_days} hari`}</Row>
+            <Row label="Total lead time">{`${wo.lead_time_days} hari`}</Row>
+            <Row label="Estimasi tiba">{fmtDate(wo.expected_arrival_date)}</Row>
             <Row label="Asset">{wo.asset_name && `${wo.asset_code} - ${wo.asset_name}`}</Row>
             <Row label="Zone">{wo.zone_name}</Row>
             <Row label="Due date">{fmtDate(wo.due_date)}</Row>
             <Row label="Assigned to">{wo.assigned_to_name}</Row>
             <Row label="Created by">{wo.created_by_name}</Row>
             <Row label="Completed">{wo.completed_at ? fmtDateTime(wo.completed_at) : null}</Row>
+            <Row label="Email terkirim">{wo.supplier_email_sent_at ? fmtDateTime(wo.supplier_email_sent_at) : null}</Row>
           </div>
           {wo.description && <Row label="Description">{wo.description}</Row>}
-
-          {canApprove && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-              <div>
-                <p className="text-sm font-semibold text-ink">Menunggu Persetujuan Super Admin</p>
-                <p className="text-xs text-ink-soft">Request PO ini berstatus Open dan siap untuk di-approve.</p>
-              </div>
-              <button
-                type="button"
-                className="btn-primary inline-flex items-center gap-1.5"
-                disabled={busy}
-                onClick={() => patch({ status: 'approved' }, 'Request PO berhasil di-approve.')}
-              >
-                {busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                Approve PO
-              </button>
-            </div>
-          )}
 
           {canUpdate && (
             <div className="rounded-lg bg-page p-4">

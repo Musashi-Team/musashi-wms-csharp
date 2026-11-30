@@ -23,6 +23,8 @@ export const cleanParams = (obj) =>
 
 export const STATUS_LABEL = {
   open: 'Open',
+  pending_approval: 'Menunggu persetujuan',
+  approved: 'Approved',
   scheduled: 'Scheduled',
   in_progress: 'In progress',
   completed: 'Completed',

@@ -10,7 +10,7 @@ namespace MusashiWms.Api.Controllers;
 
 [ApiController]
 [Route("api/maintenance/plans")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class MaintenancePlansController : ControllerBase
 {
     private readonly WmsDbContext _db;
@@ -283,7 +283,7 @@ public class MaintenancePlansController : ControllerBase
     }
 
     [HttpPost("{id:int}/complete")]
-    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician)]
+    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
     public async Task<IActionResult> Complete(int id, [FromBody] Dictionary<string, string?>? body)
     {
         var plan = await _db.MaintenancePlans.Include(p => p.Asset).Include(p => p.Warehouse).Include(p => p.AssignedTo)
@@ -320,7 +320,7 @@ public class MaintenancePlansController : ControllerBase
 
 [ApiController]
 [Route("api/maintenance/histories")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class MaintenanceHistoriesController : ControllerBase
 {
     private readonly WmsDbContext _db;

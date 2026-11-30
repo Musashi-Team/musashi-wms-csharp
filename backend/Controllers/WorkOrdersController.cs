@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MusashiWms.Api.Common;
@@ -10,22 +11,32 @@ namespace MusashiWms.Api.Controllers;
 
 [ApiController]
 [Route("api/work-orders")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class WorkOrdersController : ControllerBase
 {
     private readonly WmsDbContext _db;
     private readonly WmsBusinessService _biz;
     private readonly IWebHostEnvironment _env;
+    private readonly SupplierEmailService _supplierEmail;
+    private readonly ILogger<WorkOrdersController> _logger;
 
-    public WorkOrdersController(WmsDbContext db, WmsBusinessService biz, IWebHostEnvironment env)
+    public WorkOrdersController(
+        WmsDbContext db,
+        WmsBusinessService biz,
+        IWebHostEnvironment env,
+        SupplierEmailService supplierEmail,
+        ILogger<WorkOrdersController> logger)
     {
         _db = db;
         _biz = biz;
         _env = env;
+        _supplierEmail = supplierEmail;
+        _logger = logger;
     }
 
     private IQueryable<WorkOrder> BaseQuery() => _db.WorkOrders
         .Include(w => w.Asset)
+        .Include(w => w.InventoryItem)
         .Include(w => w.Warehouse)
         .Include(w => w.Zone)
         .Include(w => w.AssignedTo)
@@ -74,6 +85,8 @@ public class WorkOrdersController : ControllerBase
             q = q.Where(w => w.WoNumber.ToLower().Contains(s)
                 || w.Title.ToLower().Contains(s)
                 || w.Description.ToLower().Contains(s)
+                || w.ProductName.ToLower().Contains(s)
+                || w.ProductSku.ToLower().Contains(s)
                 || (w.Asset != null && (w.Asset.Name.ToLower().Contains(s) || w.Asset.AssetId.ToLower().Contains(s))));
         }
 
@@ -103,11 +116,24 @@ public class WorkOrdersController : ControllerBase
         return wo is null ? NotFound() : Ok(DtoMapper.ToDto(wo, Request));
     }
 
+    [HttpGet("supplier-email-status")]
+    public IActionResult SupplierEmailStatus() => Ok(new { configured = _supplierEmail.IsConfigured });
+
     [HttpPost]
+    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
     public async Task<IActionResult> Create([FromBody] WorkOrderWriteRequest req)
     {
-        if (string.IsNullOrWhiteSpace(req.Title) || !req.Warehouse.HasValue || !req.DueDate.HasValue)
-            return BadRequest(new { detail = "Title, warehouse, dan due_date wajib diisi." });
+        if (!req.Warehouse.HasValue || !req.InventoryItem.HasValue || !req.OrderDate.HasValue)
+            return BadRequest(new { detail = "Produk, warehouse, dan tanggal pemesanan wajib diisi." });
+        if (string.IsNullOrWhiteSpace(req.SupplierEmail) || !MailAddress.TryCreate(req.SupplierEmail.Trim(), out _))
+            return BadRequest(new { supplier_email = "Email supplier wajib diisi dengan alamat yang valid." });
+        if (!req.Quantity.HasValue || req.Quantity.Value < 1)
+            return BadRequest(new { quantity = "Jumlah pesanan minimal 1." });
+        var processingDays = req.SupplierProcessingDays ?? 3;
+        var shippingDays = req.ShippingDays ?? 3;
+        var inboundDays = req.InboundDays ?? 2;
+        if (!TryGetArrivalDate(req.OrderDate.Value, processingDays, shippingDays, inboundDays, out var arrivalDate))
+            return BadRequest(new { lead_time = "Durasi tiap tahap harus minimal 0 hari dan estimasi tanggal tiba harus valid." });
 
         if (req.Zone.HasValue)
         {
@@ -121,6 +147,9 @@ public class WorkOrdersController : ControllerBase
             if (a is null || a.WarehouseId != req.Warehouse.Value)
                 return BadRequest(new { asset = "Aset bukan milik warehouse yang dipilih." });
         }
+        var item = await _db.InventoryItems.FindAsync(req.InventoryItem.Value);
+        if (item is null || item.WarehouseId != req.Warehouse.Value)
+            return BadRequest(new { inventory_item = "Produk bukan milik warehouse yang dipilih." });
 
         var allNums = await _db.WorkOrders.Select(w => w.WoNumber).ToListAsync();
         var maxNum = allNums
@@ -132,15 +161,25 @@ public class WorkOrdersController : ControllerBase
         var wo = new WorkOrder
         {
             WoNumber = $"WO-{maxNum + 1}",
-            Title = req.Title.Trim(),
+            Title = item.Name,
             Description = req.Description ?? string.Empty,
             AssetId = req.Asset,
+            InventoryItemId = item.Id,
+            ProductSku = item.Sku,
+            ProductName = item.Name,
+            SupplierEmail = req.SupplierEmail.Trim(),
+            QuantityRequested = req.Quantity.Value,
+            OrderDate = req.OrderDate.Value,
+            IsUrgent = req.IsUrgent ?? false,
+            SupplierProcessingDays = processingDays,
+            ShippingDays = shippingDays,
+            InboundDays = inboundDays,
             WarehouseId = req.Warehouse.Value,
             ZoneId = req.Zone,
             WoType = string.IsNullOrWhiteSpace(req.WoType) ? "corrective" : req.WoType,
             Priority = string.IsNullOrWhiteSpace(req.Priority) ? "medium" : req.Priority,
-            Status = string.IsNullOrWhiteSpace(req.Status) ? "open" : req.Status,
-            DueDate = req.DueDate.Value,
+            Status = "pending_approval",
+            DueDate = arrivalDate,
             AssignedToId = req.AssignedTo,
             CreatedById = userId,
             Notes = req.Notes ?? string.Empty,
@@ -159,59 +198,132 @@ public class WorkOrdersController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(created, Request));
     }
 
+    [HttpPost("{id:int}/approve")]
+    [RolePermission(Roles.SuperAdmin)]
+    public async Task<IActionResult> Approve(int id)
+    {
+        var wo = await BaseQuery().FirstOrDefaultAsync(w => w.Id == id);
+        if (wo is null) return NotFound();
+        if (wo.Status != "pending_approval")
+            return Conflict(new { status = "Hanya Request PO yang menunggu persetujuan yang dapat di-approve." });
+        if (!_supplierEmail.IsConfigured)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                detail = "Konfigurasi SMTP supplier belum lengkap. Request tetap menunggu persetujuan."
+            });
+
+        try
+        {
+            await _supplierEmail.SendPurchaseOrderAsync(wo);
+        }
+        catch (SmtpException ex)
+        {
+            _logger.LogError(ex, "Gagal mengirim PO {WorkOrderNumber} ke supplier.", wo.WoNumber);
+            return StatusCode(StatusCodes.Status502BadGateway, new
+            {
+                detail = "Email ke supplier gagal dikirim. Request tetap menunggu persetujuan."
+            });
+        }
+        catch (FormatException ex)
+        {
+            _logger.LogError(ex, "Alamat email supplier atau pengirim tidak valid untuk PO {WorkOrderNumber}.", wo.WoNumber);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                detail = "Alamat email SMTP tidak valid. Request tetap menunggu persetujuan."
+            });
+        }
+
+        var userId = ControllerHelper.GetUserId(User);
+        wo.Status = "approved";
+        wo.SupplierEmailSentAt = DateTime.UtcNow;
+        wo.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await _biz.LogWorkOrderEventAsync(wo.Id, userId, "approved", "Request PO disetujui dan email pesanan berhasil dikirim ke supplier.");
+        var approved = await BaseQuery().FirstAsync(w => w.Id == wo.Id);
+        return Ok(DtoMapper.ToDto(approved, Request));
+    }
+
     [HttpPut("{id:int}")]
     [HttpPatch("{id:int}")]
-    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician)]
+    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin)]
     public async Task<IActionResult> Update(int id, [FromBody] WorkOrderWriteRequest req)
     {
         var wo = await BaseQuery().FirstOrDefaultAsync(w => w.Id == id);
         if (wo is null) return NotFound();
 
         var userId = ControllerHelper.GetUserId(User);
-        var isTech = ControllerHelper.GetUserRole(User) == Roles.Technician && !ControllerHelper.IsSuperuser(User);
-        if (isTech)
-        {
-            if (wo.AssignedToId != userId)
-                return StatusCode(StatusCodes.Status403Forbidden, new { detail = "Anda hanya dapat mengubah work order yang ditugaskan kepada Anda." });
-        }
-
+        var isSuperAdmin = ControllerHelper.IsSuperuser(User) || ControllerHelper.GetUserRole(User) == Roles.SuperAdmin;
+        if (req.Status == "approved" && !isSuperAdmin)
+            return StatusCode(StatusCodes.Status403Forbidden, new { detail = "Hanya Super Admin yang dapat menyetujui Request PO." });
+        if (req.Status == "approved")
+            return Conflict(new { detail = "Gunakan endpoint approve agar email supplier terkirim sebelum status berubah." });
         var oldStatus = wo.Status;
-        if (isTech)
-        {
-            if (req.Status is not null) wo.Status = req.Status;
-            if (req.Notes is not null) wo.Notes = req.Notes;
-        }
-        else
-        {
-            var whId = req.Warehouse ?? wo.WarehouseId;
-            var zoneId = req.Zone.HasValue || HttpMethods.IsPut(Request.Method) ? req.Zone : wo.ZoneId;
-            var assetId = req.Asset.HasValue || HttpMethods.IsPut(Request.Method) ? req.Asset : wo.AssetId;
+        if (wo.Status == "pending_approval" && req.Status is not null && req.Status != "pending_approval")
+            return Conflict(new { status = "Status Request PO hanya dapat berubah melalui proses approval." });
+        var whId = req.Warehouse ?? wo.WarehouseId;
+        var zoneId = req.Zone.HasValue || HttpMethods.IsPut(Request.Method) ? req.Zone : wo.ZoneId;
+        var assetId = req.Asset.HasValue || HttpMethods.IsPut(Request.Method) ? req.Asset : wo.AssetId;
+        var inventoryItemId = req.InventoryItem.HasValue || HttpMethods.IsPut(Request.Method) ? req.InventoryItem : wo.InventoryItemId;
 
-            if (zoneId.HasValue)
-            {
-                var z = await _db.WarehouseZones.FindAsync(zoneId.Value);
-                if (z is null || z.WarehouseId != whId)
-                    return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
-            }
-            if (assetId.HasValue)
-            {
-                var a = await _db.Assets.FindAsync(assetId.Value);
-                if (a is null || a.WarehouseId != whId)
-                    return BadRequest(new { asset = "Aset bukan milik warehouse yang dipilih." });
-            }
-
-            if (req.Title is not null) wo.Title = req.Title.Trim();
-            if (req.Description is not null) wo.Description = req.Description;
-            wo.AssetId = assetId;
-            wo.WarehouseId = whId;
-            wo.ZoneId = zoneId;
-            if (req.WoType is not null) wo.WoType = req.WoType;
-            if (req.Priority is not null) wo.Priority = req.Priority;
-            if (req.Status is not null) wo.Status = req.Status;
-            if (req.DueDate.HasValue) wo.DueDate = req.DueDate.Value;
-            if (req.AssignedTo.HasValue || HttpMethods.IsPut(Request.Method)) wo.AssignedToId = req.AssignedTo;
-            if (req.Notes is not null) wo.Notes = req.Notes;
+        if (zoneId.HasValue)
+        {
+            var z = await _db.WarehouseZones.FindAsync(zoneId.Value);
+            if (z is null || z.WarehouseId != whId)
+                return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
         }
+        if (assetId.HasValue)
+        {
+            var a = await _db.Assets.FindAsync(assetId.Value);
+            if (a is null || a.WarehouseId != whId)
+                return BadRequest(new { asset = "Aset bukan milik warehouse yang dipilih." });
+        }
+        if (inventoryItemId.HasValue)
+        {
+            var item = await _db.InventoryItems.FindAsync(inventoryItemId.Value);
+            if (item is null || item.WarehouseId != whId)
+                return BadRequest(new { inventory_item = "Produk bukan milik warehouse yang dipilih." });
+            wo.ProductSku = item.Sku;
+            wo.ProductName = item.Name;
+            if (req.InventoryItem.HasValue) wo.Title = item.Name;
+        }
+
+        if (req.Title is not null) wo.Title = req.Title.Trim();
+        if (req.Description is not null) wo.Description = req.Description;
+        if (req.SupplierEmail is not null)
+        {
+            if (!MailAddress.TryCreate(req.SupplierEmail.Trim(), out _))
+                return BadRequest(new { supplier_email = "Email supplier tidak valid." });
+            wo.SupplierEmail = req.SupplierEmail.Trim();
+        }
+        if (req.Quantity.HasValue)
+        {
+            if (req.Quantity.Value < 1)
+                return BadRequest(new { quantity = "Jumlah pesanan minimal 1." });
+            wo.QuantityRequested = req.Quantity.Value;
+        }
+        var orderDate = req.OrderDate ?? wo.OrderDate;
+        var processingDays = req.SupplierProcessingDays ?? wo.SupplierProcessingDays;
+        var shippingDays = req.ShippingDays ?? wo.ShippingDays;
+        var inboundDays = req.InboundDays ?? wo.InboundDays;
+        if (!TryGetArrivalDate(orderDate, processingDays, shippingDays, inboundDays, out var arrivalDate))
+            return BadRequest(new { lead_time = "Durasi tiap tahap harus minimal 0 hari dan estimasi tanggal tiba harus valid." });
+        wo.OrderDate = orderDate;
+        wo.SupplierProcessingDays = processingDays;
+        wo.ShippingDays = shippingDays;
+        wo.InboundDays = inboundDays;
+        if (req.IsUrgent.HasValue) wo.IsUrgent = req.IsUrgent.Value;
+        wo.AssetId = assetId;
+        wo.InventoryItemId = inventoryItemId;
+        if (req.OrderDate.HasValue || req.SupplierProcessingDays.HasValue || req.ShippingDays.HasValue || req.InboundDays.HasValue)
+            wo.DueDate = arrivalDate;
+        wo.WarehouseId = whId;
+        wo.ZoneId = zoneId;
+        if (req.WoType is not null) wo.WoType = req.WoType;
+        if (req.Priority is not null) wo.Priority = req.Priority;
+        if (req.Status is not null) wo.Status = req.Status;
+        if (req.DueDate.HasValue) wo.DueDate = req.DueDate.Value;
+        if (req.AssignedTo.HasValue || HttpMethods.IsPut(Request.Method)) wo.AssignedToId = req.AssignedTo;
+        if (req.Notes is not null) wo.Notes = req.Notes;
 
         wo.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
@@ -228,6 +340,25 @@ public class WorkOrdersController : ControllerBase
 
         var updated = await BaseQuery().FirstAsync(w => w.Id == wo.Id);
         return Ok(DtoMapper.ToDto(updated, Request));
+    }
+
+    private static bool TryGetArrivalDate(
+        DateOnly orderDate,
+        int processingDays,
+        int shippingDays,
+        int inboundDays,
+        out DateOnly arrivalDate)
+    {
+        var leadTimeDays = 1L + processingDays + (long)shippingDays + inboundDays;
+        var availableDays = DateOnly.MaxValue.DayNumber - orderDate.DayNumber;
+        if (processingDays < 0 || shippingDays < 0 || inboundDays < 0 || leadTimeDays > availableDays)
+        {
+            arrivalDate = default;
+            return false;
+        }
+
+        arrivalDate = orderDate.AddDays((int)leadTimeDays);
+        return true;
     }
 
     private async Task AfterStatusChangeAsync(WorkOrder wo)
@@ -259,6 +390,7 @@ public class WorkOrdersController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin)]
     public async Task<IActionResult> Delete(int id)
     {
         var wo = await _db.WorkOrders.Include(w => w.Attachments).FirstOrDefaultAsync(w => w.Id == id);
@@ -279,7 +411,7 @@ public class WorkOrdersController : ControllerBase
     }
 
     [HttpPost("{id:int}/attachments")]
-    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician)]
+    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
     public async Task<IActionResult> UploadAttachment(int id)
     {
         var wo = await _db.WorkOrders.FindAsync(id);
@@ -308,7 +440,7 @@ public class WorkOrdersController : ControllerBase
     }
 
     [HttpDelete("{id:int}/attachments/{attId:int}")]
-    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor, Roles.Technician)]
+    [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
     public async Task<IActionResult> DeleteAttachment(int id, int attId)
     {
         var att = await _db.WorkOrderAttachments.FirstOrDefaultAsync(a => a.WorkOrderId == id && a.Id == attId);

@@ -51,9 +51,7 @@ public class User
     {
         "super_admin" => "Super Admin",
         "warehouse_admin" => "Warehouse Admin",
-        "maintenance_supervisor" => "Maintenance Supervisor",
-        "technician" => "Technician",
-        "warehouse_staff" => "Warehouse Staff",
+        "warehouse_staff" => "Staff Warehouse",
         _ => role
     };
 }

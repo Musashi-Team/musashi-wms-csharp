@@ -32,7 +32,7 @@ public static class SeedData
             return;
         }
 
-        // Hanya buat 1 akun Super Admin awal (tanpa data dummy)
+        // Buat akun Super Admin dan warehouse default agar aplikasi dapat digunakan saat data external kosong.
         var admin = new User
         {
             Username = "admin",
@@ -47,6 +47,16 @@ public static class SeedData
         };
         admin.PasswordHash = hasher.HashPassword(admin, "Admin123!");
         db.Users.Add(admin);
+
+        var warehouse = new Warehouse
+        {
+            Name = "Main Warehouse",
+            Code = "WH-MAIN",
+            Address = "Main Warehouse",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Warehouses.Add(warehouse);
         await db.SaveChangesAsync();
     }
 }

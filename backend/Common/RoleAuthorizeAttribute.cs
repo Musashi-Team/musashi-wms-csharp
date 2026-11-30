@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -7,15 +8,11 @@ public static class Roles
 {
     public const string SuperAdmin = "super_admin";
     public const string WarehouseAdmin = "warehouse_admin";
-    public const string MaintenanceSupervisor = "maintenance_supervisor";
-    public const string Technician = "technician";
     public const string WarehouseStaff = "warehouse_staff";
 
     public static readonly string[] Admins = [SuperAdmin, WarehouseAdmin];
-    public static readonly string[] MaintManagers = [SuperAdmin, WarehouseAdmin, MaintenanceSupervisor];
-    public static readonly string[] MaintManagersAndTech = [SuperAdmin, WarehouseAdmin, MaintenanceSupervisor, Technician];
     public static readonly string[] InventoryRoles = [SuperAdmin, WarehouseAdmin, WarehouseStaff];
-    public static readonly string[] AllRoles = [SuperAdmin, WarehouseAdmin, MaintenanceSupervisor, Technician, WarehouseStaff];
+    public static readonly string[] AllRoles = [SuperAdmin, WarehouseAdmin, WarehouseStaff];
 }
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
@@ -44,7 +41,9 @@ public class RolePermissionAttribute : Attribute, IAuthorizationFilter
         if (user.FindFirst("is_superuser")?.Value == "true")
             return;
 
-        var role = user.FindFirst("role")?.Value ?? string.Empty;
+        var role = user.FindFirst("role")?.Value
+            ?? user.FindFirst(ClaimTypes.Role)?.Value
+            ?? string.Empty;
         if (AllowedRoles.Length == 0 || !AllowedRoles.Contains(role))
         {
             context.Result = new ObjectResult(new { detail = "Role Anda tidak memiliki hak akses untuk tindakan ini." })

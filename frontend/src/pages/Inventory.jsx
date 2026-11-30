@@ -8,6 +8,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import useLookups from '../hooks/useLookups';
+import ExternalApiTables from '../components/ExternalApiTables';
 import { fmtDateTime } from '../utils/format';
 import { can } from '../utils/permissions';
 
@@ -490,6 +491,7 @@ export default function Inventory() {
   const tabs = [
     { id: 'items', label: t('itemsTab', 'Items') },
     { id: 'movements', label: t('stockMovementsTab', 'Stock movements') },
+    { id: 'api', label: 'Data API' },
   ];
   return (
     <div className="space-y-6">
@@ -503,7 +505,9 @@ export default function Inventory() {
             <button key={tabItem.id} onClick={() => setTab(tabItem.id)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === tabItem.id ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink-soft hover:text-ink dark:text-slate-400 dark:hover:text-slate-100'}`}>{tabItem.label}</button>
           ))}
         </div>
-        {tab === 'items' ? <Items /> : <Movements />}
+        {tab === 'items' ? <Items /> : tab === 'movements' ? <Movements /> : (
+          <ExternalApiTables title="Data dari External API" />
+        )}
       </section>
     </div>
   );

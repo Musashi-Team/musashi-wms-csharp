@@ -10,7 +10,7 @@ namespace MusashiWms.Api.Controllers;
 
 [ApiController]
 [Route("api/asset-categories")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class AssetCategoriesController : ControllerBase
 {
     private readonly WmsDbContext _db;
@@ -88,7 +88,7 @@ public class AssetCategoriesController : ControllerBase
 
 [ApiController]
 [Route("api/assets")]
-[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.MaintenanceSupervisor)]
+[RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
 public class AssetsController : ControllerBase
 {
     private readonly WmsDbContext _db;
@@ -222,6 +222,7 @@ public class AssetsController : ControllerBase
             Status = fields.GetValueOrDefault("status") is { Length: > 0 } st ? st : "operational",
             Description = fields.GetValueOrDefault("description") ?? string.Empty,
             Photo = photoPath,
+            RawJson = JsonSerializer.Serialize(fields),
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -261,6 +262,23 @@ public class AssetsController : ControllerBase
         if (fields.TryGetValue("condition", out var cond) && !string.IsNullOrWhiteSpace(cond)) asset.Condition = cond;
         if (fields.TryGetValue("status", out var st) && !string.IsNullOrWhiteSpace(st)) asset.Status = st;
         if (fields.TryGetValue("description", out var desc)) asset.Description = desc ?? string.Empty;
+
+        if (fields.Count > 0)
+        {
+            var rawFields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            if (!string.IsNullOrWhiteSpace(asset.RawJson))
+            {
+                using var document = JsonDocument.Parse(asset.RawJson);
+                if (document.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in document.RootElement.EnumerateObject())
+                        rawFields[property.Name] = property.Value.Clone();
+                }
+            }
+            foreach (var field in fields)
+                rawFields[field.Key] = JsonSerializer.SerializeToElement(field.Value);
+            asset.RawJson = JsonSerializer.Serialize(rawFields);
+        }
 
         if (photo is not null && photo.Length > 0)
         {

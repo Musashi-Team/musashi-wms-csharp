@@ -11,7 +11,9 @@ public static class ControllerHelper
     }
 
     public static string GetUserRole(ClaimsPrincipal user) =>
-        user.FindFirst("role")?.Value ?? string.Empty;
+        user.FindFirst("role")?.Value
+        ?? user.FindFirst(ClaimTypes.Role)?.Value
+        ?? string.Empty;
 
     public static bool IsSuperuser(ClaimsPrincipal user) =>
         user.FindFirst("is_superuser")?.Value == "true";
