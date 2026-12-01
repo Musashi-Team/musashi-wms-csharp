@@ -11,6 +11,12 @@ public static class SeedData
     {
         if (reset)
         {
+            db.SupplierEmailLogs.RemoveRange(db.SupplierEmailLogs);
+            db.PurchaseApprovals.RemoveRange(db.PurchaseApprovals);
+            db.PurchaseRequestLogs.RemoveRange(db.PurchaseRequestLogs);
+            db.PurchaseRequests.RemoveRange(db.PurchaseRequests);
+            db.StockRequestLogs.RemoveRange(db.StockRequestLogs);
+            db.StockRequests.RemoveRange(db.StockRequests);
             db.WorkOrderLogs.RemoveRange(db.WorkOrderLogs);
             db.WorkOrderAttachments.RemoveRange(db.WorkOrderAttachments);
             db.WorkOrders.RemoveRange(db.WorkOrders);

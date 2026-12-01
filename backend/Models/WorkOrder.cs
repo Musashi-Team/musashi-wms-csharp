@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace MusashiWms.Api.Models;
 
-[Table("work_orders")]
+[Table("pre_orders")]
 public class WorkOrder
 {
     public static readonly string[] ActiveStatuses = ["open", "scheduled", "in_progress", "overdue"];
@@ -112,7 +112,7 @@ public class WorkOrder
     };
 }
 
-[Table("work_order_attachments")]
+[Table("pre_order_attachments")]
 public class WorkOrderAttachment
 {
     public int Id { get; set; }
@@ -131,7 +131,7 @@ public class WorkOrderAttachment
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
-[Table("work_order_logs")]
+[Table("pre_order_logs")]
 public class WorkOrderLog
 {
     public int Id { get; set; }

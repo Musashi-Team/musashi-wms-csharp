@@ -17,14 +17,12 @@ public class AuthController : ControllerBase
     private readonly WmsDbContext _db;
     private readonly IPasswordHasher<User> _hasher;
     private readonly JwtService _jwt;
-    private readonly IConfiguration _config;
 
-    public AuthController(WmsDbContext db, IPasswordHasher<User> hasher, JwtService jwt, IConfiguration config)
+    public AuthController(WmsDbContext db, IPasswordHasher<User> hasher, JwtService jwt)
     {
         _db = db;
         _hasher = hasher;
         _jwt = jwt;
-        _config = config;
     }
 
     [HttpPost("login")]
@@ -38,9 +36,8 @@ public class AuthController : ControllerBase
         if (user is null || !user.IsActive)
             return Unauthorized(new { detail = "No active account found with the given credentials" });
 
-        var verify = _hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password);
-        var isExternalApiMode = _config.GetValue<bool>("ExternalDatabaseApi:Enabled", true);
-        if (verify == PasswordVerificationResult.Failed && (!isExternalApiMode || string.IsNullOrWhiteSpace(req.Password)))
+        if (string.IsNullOrWhiteSpace(req.Password)
+            || _hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password) == PasswordVerificationResult.Failed)
             return Unauthorized(new { detail = "No active account found with the given credentials" });
 
         var access = _jwt.CreateAccessToken(user);

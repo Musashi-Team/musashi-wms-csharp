@@ -67,8 +67,10 @@ public class InventoryItemsController : ControllerBase
         if (string.IsNullOrWhiteSpace(req.Name) || !req.Warehouse.HasValue)
             return BadRequest(new { detail = "Nama dan warehouse wajib diisi." });
 
-        var minStock = req.MinStock ?? 0;
-        var maxStock = req.MaxStock ?? 0;
+        var categoryRule = await CategoryStockRuleHelper.FindAsync(_db, req.Category);
+        var minStock = categoryRule?.MinStock ?? req.MinStock ?? 0;
+        var maxStock = categoryRule?.MaxStock ?? req.MaxStock ?? 0;
+        var normalStock = categoryRule?.NormalStock ?? req.NormalStock ?? 0;
         var reorderLevel = req.ReorderLevel ?? 0;
         if (maxStock > 0 && maxStock < minStock)
             return BadRequest(new { max_stock = "Maximum stock tidak boleh lebih kecil dari minimum stock." });
@@ -95,7 +97,9 @@ public class InventoryItemsController : ControllerBase
             WarehouseId = req.Warehouse.Value,
             ZoneId = req.Zone,
             Quantity = req.Quantity ?? 0,
+            StockRuleEnabled = req.StockRuleEnabled ?? true,
             MinStock = minStock,
+            NormalStock = normalStock,
             MaxStock = maxStock,
             ReorderLevel = reorderLevel,
             ReorderQuantity = req.ReorderQuantity ?? 0,
@@ -103,6 +107,7 @@ public class InventoryItemsController : ControllerBase
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
+        if (categoryRule is not null) CategoryStockRuleHelper.Apply(item, categoryRule);
         _db.InventoryItems.Add(item);
         await _db.SaveChangesAsync();
         await _db.Entry(item).Reference(i => i.Warehouse).LoadAsync();
@@ -117,8 +122,11 @@ public class InventoryItemsController : ControllerBase
         var item = await _db.InventoryItems.Include(i => i.Warehouse).Include(i => i.Zone).FirstOrDefaultAsync(i => i.Id == id);
         if (item is null) return NotFound();
 
-        var minStock = req.MinStock ?? item.MinStock;
-        var maxStock = req.MaxStock ?? item.MaxStock;
+        var category = req.Category ?? item.Category;
+        var categoryRule = await CategoryStockRuleHelper.FindAsync(_db, category);
+        var minStock = categoryRule?.MinStock ?? req.MinStock ?? item.MinStock;
+        var maxStock = categoryRule?.MaxStock ?? req.MaxStock ?? item.MaxStock;
+        var normalStock = categoryRule?.NormalStock ?? req.NormalStock ?? item.NormalStock;
         var reorderLevel = req.ReorderLevel ?? item.ReorderLevel;
         if (maxStock > 0 && maxStock < minStock)
             return BadRequest(new { max_stock = "Maximum stock tidak boleh lebih kecil dari minimum stock." });
@@ -140,11 +148,14 @@ public class InventoryItemsController : ControllerBase
         item.WarehouseId = whId;
         item.ZoneId = zoneId;
         if (req.Quantity.HasValue) item.Quantity = req.Quantity.Value;
+        if (req.StockRuleEnabled.HasValue) item.StockRuleEnabled = req.StockRuleEnabled.Value;
         item.MinStock = minStock;
+        item.NormalStock = normalStock;
         item.MaxStock = maxStock;
         item.ReorderLevel = reorderLevel;
         if (req.ReorderQuantity.HasValue) item.ReorderQuantity = req.ReorderQuantity.Value;
         if (req.Description is not null) item.Description = req.Description;
+        if (categoryRule is not null) CategoryStockRuleHelper.Apply(item, categoryRule);
         item.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();

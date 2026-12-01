@@ -5,7 +5,7 @@
 ![Database](https://img.shields.io/badge/Database-SQLite_%2F_PostgreSQL-003B57?style=flat-square)
 ![Language](https://img.shields.io/badge/Language-C%23_%2B_Javascript-239120?style=flat-square)
 
-MUSASHI WMS (*Warehouse Maintenance System*) adalah aplikasi full-stack untuk mengelola gudang, aset, work order, pemeliharaan, inventaris, persetujuan PO, laporan, dan notifikasi.
+MUSASHI WMS (*Warehouse Maintenance System*) adalah aplikasi full-stack untuk mengelola gudang, aset, work order pemeliharaan, inventaris, workflow SPB dan Purchase Request, laporan, dan notifikasi.
 
 ---
 
@@ -44,6 +44,7 @@ MUSASHI WMS (*Warehouse Maintenance System*) adalah aplikasi full-stack untuk me
 - Swagger/OpenAPI
 - ClosedXML untuk ekspor XLSX
 - QuestPDF untuk ekspor PDF
+- QRCoder untuk QR verifikasi Purchase Order
 
 ---
 
@@ -55,6 +56,9 @@ MUSASHI WMS (*Warehouse Maintenance System*) adalah aplikasi full-stack untuk me
 - Work order, lampiran, riwayat perubahan, serta alur persetujuan
 - Jadwal pemeliharaan, pengingat, penyelesaian maintenance, dan riwayat
 - Inventaris, pergerakan stok, aturan stok, serta pembelian ulang
+- Workflow SPB multi-barang dengan pemenuhan parsial, unduh PDF, pemeriksaan stok, approval Purchase Request, email supplier, penerimaan barang, dan konfirmasi serah terima per barang
+- Aturan stok min/normal/max dan reorder yang dapat diperbarui secara bulk, ditinjau sebelum disimpan, serta tercatat pada audit
+- Kartu ringkasan dashboard yang membuka detail transaksi dan notifikasi yang dapat menautkan pengguna langsung ke transaksi
 - Laporan aset, maintenance, work order, inventaris, pergerakan stok, dan downtime
 - Ekspor laporan ke PDF atau Excel
 - Notifikasi pengguna
@@ -213,9 +217,9 @@ Segera ubah password default sebelum aplikasi dipakai secara bersama atau dipubl
 
 | Role | Akses utama |
 | --- | --- |
-| `super_admin` | Akses penuh, manajemen pengguna, pengaturan, warehouse, aset, work order, maintenance, approval, inventaris, dan laporan |
-| `warehouse_admin` | Warehouse, aset, work order, maintenance, inventaris, dan laporan |
-| `warehouse_staff` | Akses operasional aset, work order, maintenance, inventaris, dan laporan sesuai permission backend |
+| `super_admin` | Akses penuh, termasuk Purchase Approval |
+| `warehouse_admin` | Memeriksa SPB, mengajukan Purchase Request, mencatat penerimaan barang, serta mengelola warehouse, aset, maintenance, inventaris, dan laporan |
+| `warehouse_staff` | Mengajukan SPB, memantau status, dan mengonfirmasi serah terima stok |
 
 Otorisasi final tetap diverifikasi oleh backend melalui `RolePermissionAttribute`. Perubahan pada menu frontend tidak boleh dianggap sebagai kontrol keamanan.
 
@@ -231,10 +235,13 @@ Otorisasi final tetap diverifikasi oleh backend melalui `RolePermissionAttribute
 | Zona | `GET/POST /api/zones`, `GET/PUT/PATCH/DELETE /api/zones/{id}` |
 | Aset | `GET/POST /api/assets`, `GET/PUT/PATCH/DELETE /api/assets/{id}`, `GET /api/assets/{id}/history` |
 | Kategori aset | `GET/POST /api/asset-categories`, `GET/PUT/PATCH/DELETE /api/asset-categories/{id}` |
-| Request PO | `GET/POST /api/pre-orders`, `GET/PUT/PATCH/DELETE /api/pre-orders/{id}`, `POST /api/pre-orders/{id}/approve` |
-| Lampiran PO | `GET/POST /api/pre-orders/{id}/attachments`, `DELETE /api/pre-orders/{id}/attachments/{attId}` |
-| Riwayat PO | `GET /api/pre-orders/{id}/history` |
-| Work order (kompatibilitas) | Endpoint lama `/api/work-orders` tetap tersedia; nomor Request PO menggunakan prefix `PO-`. |
+| SPB / Stock Request | `GET/POST /api/stock-requests`, `GET /api/stock-requests/{id}`, `GET /api/stock-requests/{id}/pdf`, `POST /api/stock-requests/{id}/check-stock`, `POST /api/stock-requests/{id}/items/{itemId}/ready`, `POST /api/stock-requests/{id}/items/{itemId}/handover`, `POST /api/stock-requests/{id}/items/{itemId}/purchase-request` |
+| Purchase Request | `GET /api/purchase-requests`, `GET /api/purchase-requests/{id}`, `POST /api/purchase-requests/{id}/approve`, `/reject`, `/retry-email`, `/receive` |
+| Aturan stok kategori | `GET /api/stock-rules/categories`, `PUT /api/stock-rules/categories`, `GET /api/stock-rules/audits` |
+| Request PO lama | GET dan pengelolaan data historis `/api/pre-orders` tetap tersedia; pembuatan PO langsung dan approval lama mengembalikan HTTP 410 agar SPB tidak dapat dilewati. |
+| Lampiran/riwayat pre-order lama | `/api/pre-orders/{id}/attachments` dan `/api/pre-orders/{id}/history` |
+| Work order (kompatibilitas) | Data dan endpoint work order maintenance lama tetap tersedia; pembuatan PO langsung tidak lagi didukung. |
+| Purchase Order | `GET /api/purchase-orders/{id}/pdf` (Super Admin/Warehouse Admin), `GET /api/purchase-orders/verify/{token}`, `POST /api/purchase-orders/verify/{token}/document` |
 | Maintenance | `GET/POST /api/maintenance/plans`, `GET/PUT/PATCH/DELETE /api/maintenance/plans/{id}` |
 | Jadwal maintenance | `GET /api/maintenance/plans/calendar`, `GET /api/maintenance/plans/reminders` |
 | Maintenance history | `GET/POST /api/maintenance/histories`, `GET /api/maintenance/histories/{id}` |
@@ -242,8 +249,11 @@ Otorisasi final tetap diverifikasi oleh backend melalui `RolePermissionAttribute
 | Pergerakan stok | `GET/POST /api/inventory/movements`, `GET /api/inventory/movements/{id}` |
 | Dashboard | `GET /api/dashboard/stats`, `GET /api/dashboard/activity` |
 | Laporan | `GET /api/reports/{slug}?warehouse=&date_from=&date_to=&export=pdf\|xlsx` |
-| Notifikasi | `GET /api/notifications`, `GET /api/notifications/{id}`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` |
+| Notifikasi | `GET /api/notifications`, `GET /api/notifications/{id}`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all`; notifikasi transaksi menyertakan tautan tujuan |
 | External API | `GET /api/external-data/status`, `GET /api/external-data/collections`, `POST /api/external-data/reload` |
+
+Saat startup, backend mengganti nama tabel lama `work_orders`, `work_order_attachments`, dan `work_order_logs` menjadi tabel `pre_orders` tanpa menghapus datanya.
+Workflow SPB dan pembelian menggunakan tabel `stock_requests`, `stock_request_items`, `stock_request_logs`, `purchase_requests`, `purchase_approvals`, `purchase_request_logs`, dan `supplier_email_logs`. Aturan stok kategori disimpan pada `category_stock_rules`; setiap perubahan massal tercatat pada `stock_rule_audits`. PDF PO yang disetujui, token verifikasi, dan SHA-256 disimpan pada `purchase_requests`. Skema baru dibuat atau ditambahkan saat startup pada SQLite atau PostgreSQL.
 
 Parameter pagination dan pencarian umum mengikuti helper backend dan dapat mencakup `search`, `ordering`, `page`, `page_size`, serta filter seperti `warehouse`, `role`, `is_active`, atau filter spesifik masing-masing endpoint.
 
@@ -274,7 +284,7 @@ Konfigurasi sumber data eksternal berada di `backend/appsettings.json`:
 
 Saat startup, backend mencoba memuat dan menyimpan data eksternal ke database. Status dan koleksi yang tersedia dapat diperiksa melalui endpoint external-data.
 
-### SMTP untuk approval Request PO
+### SMTP untuk email supplier setelah Purchase Approval
 
 Host Gmail, port, dan SSL sudah dikonfigurasi di `backend/appsettings.json`. Alamat pengirim dan kredensial cukup disimpan satu kali melalui ASP.NET Core User Secrets:
 
@@ -286,6 +296,20 @@ dotnet user-secrets set "SupplierEmail:Smtp:Password" "app-password-gmail"
 ```
 
 Gunakan **App Password Gmail**, bukan password login Gmail biasa. Aktifkan verifikasi 2 langkah pada akun Gmail, buat App Password, lalu masukkan nilainya pada perintah terakhir.
+
+Saat Super Admin menyetujui Purchase Request, backend membuat PDF PO dengan QR verifikasi dan melampirkannya pada email supplier. Isi `PurchaseOrder:VerificationBaseUrl` dengan URL publik frontend yang dapat diakses supplier (contoh development `http://localhost:5173/`). Sesuaikan informasi perusahaan berikut di `backend/appsettings.json` atau lewat environment variable sebelum production:
+
+```json
+"PurchaseOrder": {
+  "CompanyName": "Musashi Warehouse Management",
+  "CompanyAddress": "",
+  "CompanyEmail": "",
+  "CompanyPhone": "",
+  "VerificationBaseUrl": "https://wms.example.com/"
+}
+```
+
+Alamat dan kontak perusahaan hanya tampil jika nilainya dikonfigurasi. Supplier dapat memindai QR untuk melihat status approval dan integritas PDF; halaman verifikasi juga menyediakan unggahan PDF untuk membandingkan checksum SHA-256. Pastikan frontend dan API di-host pada domain HTTPS yang dapat diakses publik.
 
 Setelah disimpan, jalankan aplikasi seperti biasa:
 

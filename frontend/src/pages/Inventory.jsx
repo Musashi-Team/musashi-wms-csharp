@@ -28,7 +28,7 @@ function recordInboundArrival(itemId, qty, arrivedAt = new Date().toISOString())
   }
 }
 
-const NUMS = ['quantity', 'min_stock', 'max_stock', 'reorder_level', 'reorder_quantity'];
+const NUMS = ['quantity', 'min_stock', 'normal_stock', 'max_stock', 'reorder_level', 'reorder_quantity'];
 const READONLY_OR_SYSTEM_KEYS = new Set([
   'id',
   'created_at',
@@ -277,6 +277,18 @@ function ItemForm({ open, item, sampleItem, apiKeys = [], onClose }) {
           value={val}
           onChange={set(key)}
           error={errors[key]}
+        />
+      );
+    }
+
+    if (typeof sampleVal === 'boolean') {
+      return (
+        <FormSelect
+          key={key}
+          label={label}
+          value={String(val)}
+          onChange={(e) => setForm((current) => ({ ...current, [key]: e.target.value === 'true' }))}
+          options={[{ value: 'true', label: 'Aktif' }, { value: 'false', label: 'Nonaktif' }]}
         />
       );
     }

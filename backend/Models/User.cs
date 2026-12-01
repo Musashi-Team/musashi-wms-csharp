@@ -76,6 +76,11 @@ public class Notification
 
     public bool IsRead { get; set; } = false;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    [MaxLength(40)]
+    public string? RelatedEntityType { get; set; }
+    public int? RelatedEntityId { get; set; }
+    [MaxLength(300)]
+    public string? TargetUrl { get; set; }
 }
 
 [Table("refresh_tokens")]

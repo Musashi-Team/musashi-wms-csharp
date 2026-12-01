@@ -8,6 +8,8 @@ import { useFacility } from '../context/FacilityContext';
 import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import { can, ROLE_LABELS } from '../utils/permissions';
+import { fmtDateTime } from '../utils/format';
+import CategoryStockRules from '../components/CategoryStockRules';
 
 /* ---------------- Profil ---------------- */
 function Profile() {
@@ -339,6 +341,11 @@ function StockRules() {
     }
   });
   const [saving, setSaving] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [applyScope, setApplyScope] = useState('selected');
+  const [previewRules, setPreviewRules] = useState([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [audits, setAudits] = useState([]);
 
   const { results: items, loading, error } = useList('/inventory/items/', {
     page_size: 500,
@@ -350,30 +357,42 @@ function StockRules() {
     (async () => {
       try {
         const { data } = await api.get('/stock-rules/', {
-          params: warehouseId ? { warehouse: warehouseId } : undefined,
+          params: { page_size: 500, ...(warehouseId ? { warehouse: warehouseId } : {}) },
         });
         const list = Array.isArray(data) ? data : data?.results;
         if (!active || !Array.isArray(list) || list.length === 0) return;
         const mapped = {};
         for (const row of list) {
-          const id = row.item ?? row.inventory_item ?? row.id;
+          const id = row.id;
           if (id === undefined || id === null) continue;
           mapped[String(id)] = {
-            enabled: row.enabled ?? row.is_active ?? true,
-            min: row.min_stock ?? row.min ?? 0,
-            normal: row.normal_stock ?? row.reorder_level ?? row.normal ?? 0,
-            max: row.max_stock ?? row.max ?? 0,
+            enabled: row.stock_rule_enabled ?? true,
+            min: row.min_stock ?? 0,
+            normal: row.normal_stock ?? 0,
+            max: row.max_stock ?? 0,
+            reorderLevel: row.reorder_level ?? 0,
+            reorderQuantity: row.reorder_quantity ?? 0,
           };
         }
-        setRulesById((prev) => ({ ...prev, ...mapped }));
+        setRulesById((prev) => {
+          const next = { ...prev, ...mapped };
+          localStorage.setItem(STOCK_RULES_STORAGE_KEY, JSON.stringify(next));
+          return next;
+        });
       } catch {
-        // Fallback ke state/localStorage jika endpoint khusus belum tersedia
+        toast.error('Aturan stok gagal dimuat dari server.');
       }
     })();
     return () => {
       active = false;
     };
   }, [warehouseId]);
+
+  useEffect(() => {
+    api.get('/stock-rules/audits/', { params: { warehouse: warehouseId || undefined, page_size: 20 } })
+      .then(({ data }) => setAudits(data.results || []))
+      .catch((err) => toast.error(errMsg(err)));
+  }, [warehouseId, toast]);
 
   const categories = useMemo(() => {
     const set = new Set();
@@ -389,8 +408,10 @@ function StockRules() {
     return {
       enabled: saved?.enabled ?? true,
       min: saved?.min ?? item.min_stock ?? 0,
-      normal: saved?.normal ?? item.normal_stock ?? item.reorder_level ?? 0,
+      normal: saved?.normal ?? item.normal_stock ?? 0,
       max: saved?.max ?? item.max_stock ?? 0,
+      reorderLevel: saved?.reorderLevel ?? item.reorder_level ?? 0,
+      reorderQuantity: saved?.reorderQuantity ?? item.reorder_quantity ?? 0,
     };
   };
 
@@ -412,8 +433,10 @@ function StockRules() {
           const current = next[key] || {
             enabled: true,
             min: item.min_stock ?? 0,
-            normal: item.normal_stock ?? item.reorder_level ?? 0,
+            normal: item.normal_stock ?? 0,
             max: item.max_stock ?? 0,
+            reorderLevel: item.reorder_level ?? 0,
+            reorderQuantity: item.reorder_quantity ?? 0,
           };
           next[key] = { ...current, enabled: checked };
         }
@@ -434,29 +457,66 @@ function StockRules() {
     });
   }, [items, search, categoryFilter]);
 
-  const saveRules = async (e) => {
+  const saveRules = (e) => {
     e.preventDefault();
-    setSaving(true);
-    const payload = items.map((item) => {
-      const r = getRule(item);
+    const targets = applyScope === 'all'
+      ? items
+      : applyScope === 'category'
+        ? categoryFilter === 'ALL' ? [] : items.filter((item) => getCategoryLabel(item) === categoryFilter)
+        : items.filter((item) => selectedIds.includes(item.id));
+    if (targets.length === 0) {
+      toast.error(applyScope === 'category' && categoryFilter === 'ALL'
+        ? 'Pilih kategori terlebih dahulu.'
+        : 'Pilih setidaknya satu barang.');
+      return;
+    }
+
+    const payload = targets.map((item) => {
+      const rule = getRule(item);
       return {
         item: item.id,
-        category: getCategoryLabel(item),
-        enabled: Boolean(r.enabled),
-        min_stock: Number(r.min) || 0,
-        normal_stock: Number(r.normal) || 0,
-        reorder_level: Number(r.normal) || 0,
-        max_stock: Number(r.max) || 0,
+        enabled: Boolean(rule.enabled),
+        min_stock: Number(rule.min) || 0,
+        normal_stock: Number(rule.normal) || 0,
+        max_stock: Number(rule.max) || 0,
+        reorder_level: Number(rule.reorderLevel) || 0,
+        reorder_quantity: Number(rule.reorderQuantity) || 0,
       };
     });
+    const invalid = payload.some((rule) =>
+      rule.min_stock < 0 || rule.normal_stock < 0 || rule.max_stock < 0
+      || rule.reorder_level < 0 || rule.reorder_quantity < 0
+      || rule.min_stock > rule.normal_stock || rule.normal_stock > rule.max_stock
+    );
+    if (invalid) {
+      toast.error('Aturan harus memenuhi 0 <= Min Stock <= Normal Stock <= Max Stock.');
+      return;
+    }
+    setPreviewRules(payload.map((rule) => ({
+      ...rule,
+      item_name: getItemName(items.find((item) => item.id === rule.item)),
+    })));
+    setPreviewOpen(true);
+  };
 
+  const applyRules = async () => {
+    setSaving(true);
     try {
+      const payload = previewRules.map(({ item_name, ...rule }) => rule);
+      const { data } = await api.put('/stock-rules/bulk/', {
+        rules: payload,
+        warehouse: warehouseId || null,
+      });
       localStorage.setItem(STOCK_RULES_STORAGE_KEY, JSON.stringify(rulesById));
-      await api.put('/stock-rules/bulk/', { rules: payload, warehouse: warehouseId || null });
+      const { data: auditData } = await api.get('/stock-rules/audits/', {
+        params: { warehouse: warehouseId || undefined, page_size: 20 },
+      });
+      setAudits(auditData.results || []);
+      setPreviewOpen(false);
       notifyChange();
-      toast.success('Stock rules disimpan.');
-    } catch {
-      toast.success('Stock rules disimpan secara lokal.');
+      toast.success(`${data.updated_count} aturan stok berhasil diperbarui.`);
+    } catch (err) {
+      toast.error(errMsg(err));
     } finally {
       setSaving(false);
     }
@@ -471,10 +531,17 @@ function StockRules() {
             Pilih kategori atau jenis barang yang aktif, lalu atur batas minimal, normal, dan maksimal stok.
           </p>
         </div>
-        <button type="submit" className="btn-primary" disabled={saving || loading}>
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="input" value={applyScope} onChange={(e) => setApplyScope(e.target.value)}>
+            <option value="selected">Barang dipilih ({selectedIds.length})</option>
+            <option value="category">Kategori terpilih</option>
+            <option value="all">Semua barang</option>
+          </select>
+          <button type="submit" className="btn-primary" disabled={saving || loading}>
           {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-          Simpan aturan
-        </button>
+            Preview perubahan
+          </button>
+        </div>
       </div>
 
       {loading && <p className="text-sm text-ink-muted">Memuat data barang...</p>}
@@ -534,12 +601,24 @@ function StockRules() {
         <table className="w-full border-collapse">
           <thead className="border-b border-ink-line bg-page dark:border-slate-800 dark:bg-slate-800/60">
             <tr>
+              <th className="th w-10 text-center">
+                <input
+                  type="checkbox"
+                  checked={filteredItems.length > 0 && filteredItems.every((item) => selectedIds.includes(item.id))}
+                  onChange={(e) => setSelectedIds((ids) => e.target.checked
+                    ? Array.from(new Set([...ids, ...filteredItems.map((item) => item.id)]))
+                    : ids.filter((id) => !filteredItems.some((item) => item.id === id)))}
+                  aria-label="Pilih semua barang yang ditampilkan"
+                />
+              </th>
               <th className="th w-12 text-center">Aktif</th>
               <th className="th">Jenis / Nama Barang</th>
               <th className="th">Kategori</th>
               <th className="th w-32">Min Stock</th>
               <th className="th w-32">Normal Stock</th>
               <th className="th w-32">Max Stock</th>
+              <th className="th w-32">Re-Order Level</th>
+              <th className="th w-32">Re-Order Qty</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-ink-line dark:divide-slate-800">
@@ -548,6 +627,16 @@ function StockRules() {
               const cat = getCategoryLabel(item);
               return (
                 <tr key={item.id} className={rule.enabled ? '' : 'opacity-60'}>
+                  <td className="td text-center">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(item.id)}
+                      onChange={(e) => setSelectedIds((ids) => e.target.checked
+                        ? [...ids, item.id]
+                        : ids.filter((id) => id !== item.id))}
+                      aria-label={`Pilih ${getItemName(item)}`}
+                    />
+                  </td>
                   <td className="td text-center">
                     <input
                       type="checkbox"
@@ -593,12 +682,32 @@ function StockRules() {
                       onChange={(e) => setItemRule(item, { max: e.target.value })}
                     />
                   </td>
+                  <td className="td">
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!rule.enabled}
+                      className="input py-1.5"
+                      value={rule.reorderLevel}
+                      onChange={(e) => setItemRule(item, { reorderLevel: e.target.value })}
+                    />
+                  </td>
+                  <td className="td">
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!rule.enabled}
+                      className="input py-1.5"
+                      value={rule.reorderQuantity}
+                      onChange={(e) => setItemRule(item, { reorderQuantity: e.target.value })}
+                    />
+                  </td>
                 </tr>
               );
             })}
             {!loading && filteredItems.length === 0 && (
               <tr>
-                <td colSpan={6} className="td py-8 text-center text-ink-muted dark:text-slate-400">
+                <td colSpan={9} className="td py-8 text-center text-ink-muted dark:text-slate-400">
                   Tidak ada barang yang cocok.
                 </td>
               </tr>
@@ -606,6 +715,48 @@ function StockRules() {
           </tbody>
         </table>
       </div>
+      <section className="rounded-lg border border-ink-line p-4 dark:border-slate-800">
+        <h4 className="font-semibold">Riwayat perubahan stock rules</h4>
+        {audits.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-muted">Belum ada perubahan yang tercatat.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {audits.slice(0, 10).map((audit) => (
+              <div key={audit.id} className="flex flex-wrap justify-between gap-2 border-t border-ink-line pt-2 text-xs dark:border-slate-800">
+                <span>{audit.item_name || `Item #${audit.item_id}`} — {audit.user_name}</span>
+                <span>{fmtDateTime(audit.created_at)}</span>
+                <span>Min {audit.old_min_stock} → {audit.new_min_stock}, Normal {audit.old_normal_stock} → {audit.new_normal_stock}, Max {audit.old_max_stock} → {audit.new_max_stock}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title={`Preview stock rules (${previewRules.length} barang)`}>
+        <div className="space-y-4">
+          <p className="text-sm text-ink-soft">Perubahan akan disimpan ke server dalam satu transaksi dan dicatat pada audit trail.</p>
+          <div className="max-h-80 overflow-auto rounded-lg border border-ink-line">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-page"><tr>
+                <th className="th">Barang</th><th className="th">Min</th><th className="th">Normal</th>
+                <th className="th">Max</th><th className="th">Re-order</th><th className="th">Qty</th>
+              </tr></thead>
+              <tbody>{previewRules.map((rule) => (
+                <tr key={rule.item}>
+                  <td className="td">{rule.item_name}</td><td className="td">{rule.min_stock}</td>
+                  <td className="td">{rule.normal_stock}</td><td className="td">{rule.max_stock}</td>
+                  <td className="td">{rule.reorder_level}</td><td className="td">{rule.reorder_quantity}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <div className="flex justify-end gap-2 border-t border-ink-line pt-4">
+            <button type="button" className="btn-outline" onClick={() => setPreviewOpen(false)}>Batal</button>
+            <button type="button" className="btn-primary" disabled={saving} onClick={applyRules}>
+              {saving && <Loader2 size={15} className="animate-spin" />} Terapkan perubahan
+            </button>
+          </div>
+        </div>
+      </Modal>
     </form>
   );
 }
@@ -616,7 +767,7 @@ export default function Settings() {
     { id: 'profile', label: 'Profile' },
     ...(can(user, 'users') ? [{ id: 'users', label: 'Users & roles' }] : []),
     ...(can(user, 'warehouses') ? [{ id: 'warehouses', label: 'Warehouses' }] : []),
-    ...(can(user, 'warehouses') ? [{ id: 'stock-rules', label: 'Stock rules' }] : []),
+    ...(can(user, 'users') ? [{ id: 'stock-rules', label: 'Stock rules' }] : []),
     // { id: 'api', label: 'Koneksi API' },
   ];
   const [tab, setTab] = useState('profile');
@@ -635,7 +786,7 @@ export default function Settings() {
         {tab === 'profile' && <Profile />}
         {tab === 'users' && <Users />}
         {tab === 'warehouses' && <Warehouses />}
-        {tab === 'stock-rules' && <StockRules />}
+        {tab === 'stock-rules' && <CategoryStockRules />}
       </section>
     </div>
   );

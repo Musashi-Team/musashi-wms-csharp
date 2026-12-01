@@ -15,7 +15,9 @@ import Login from './pages/Login';
 import Maintenance from './pages/Maintenance';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
-import PreOrders from './pages/PreOrders';
+import StockRequests from './pages/StockRequests';
+import PurchaseRequests from './pages/PurchaseRequests';
+import PurchaseOrderVerification from './pages/PurchaseOrderVerification';
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
@@ -39,17 +41,27 @@ function SuperAdminRoute({ children }) {
   return can(user, 'preOrderApprove') ? children : <Navigate to="/" replace />;
 }
 
+function WarehouseAdminRoute({ children }) {
+  const { user } = useAuth();
+  return user?.role === 'warehouse_admin'
+    ? children
+    : <Navigate to="/" replace />;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <LanguageProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/verify-purchase-order/:token" element={<PurchaseOrderVerification />} />
           <Route element={<ProtectedRoutes />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/assets" element={<Assets />} />
-            <Route path="/pre-orders" element={<PreOrders />} />
-            <Route path="/work-orders" element={<Navigate to="/pre-orders" replace />} />
+            <Route path="/stock-requests" element={<StockRequests />} />
+            <Route path="/purchase-requests" element={<WarehouseAdminRoute><PurchaseRequests /></WarehouseAdminRoute>} />
+            <Route path="/pre-orders" element={<Navigate to="/stock-requests" replace />} />
+            <Route path="/work-orders" element={<Navigate to="/maintenance" replace />} />
             <Route path="/approval" element={<SuperAdminRoute><Approval /></SuperAdminRoute>} />
             <Route path="/maintenance" element={<Maintenance />} />
             <Route path="/inventory" element={<Inventory />} />

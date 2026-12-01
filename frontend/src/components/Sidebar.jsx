@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { BarChart3, Box, Building2, CalendarClock, CheckSquare, ChevronDown, Factory, HelpCircle, LayoutDashboard, Package, Settings, Wrench, X } from 'lucide-react';
+import { BarChart3, Box, Building2, CalendarClock, CheckSquare, ChevronDown, ClipboardList, Factory, HelpCircle, LayoutDashboard, Package, Settings, ShoppingCart, Wrench, X } from 'lucide-react';
 import Logo from './Logo';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
@@ -92,8 +92,12 @@ export default function Sidebar({ open, onClose, activePreOrders }) {
   const MAIN = [
     { to: '/', label: t('dashboard', 'Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/assets', label: t('assets', 'Assets'), icon: Box },
-    { to: '/pre-orders', label: t('requestPo', 'Request PO'), icon: Wrench, badge: true },
-    ...(can(user, 'preOrderApprove') ? [{ to: '/approval', label: t('approval', 'Approval'), icon: CheckSquare }] : []),
+    ...(user?.role === 'warehouse_staff' ? [{ to: '/stock-requests', label: 'Request Items', icon: ClipboardList }] : []),
+    ...(user?.role === 'warehouse_admin' ? [
+      { to: '/stock-requests', label: 'Checking Request', icon: ClipboardList },
+      { to: '/purchase-requests', label: 'Purchase Requests', icon: ShoppingCart },
+    ] : []),
+    ...(can(user, 'preOrderApprove') ? [{ to: '/approval', label: 'Purchase Approval', icon: CheckSquare }] : []),
     { to: '/maintenance', label: t('maintenance', 'Maintenance Plan'), icon: CalendarClock },
     { to: '/inventory', label: t('inventory', 'Inventory'), icon: Package },
     { to: '/reports', label: t('reports', 'Reports'), icon: BarChart3 },

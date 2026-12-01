@@ -80,6 +80,7 @@ builder.Services.AddScoped<JwtService>();
 builder.Services.AddScoped<WmsBusinessService>();
 builder.Services.AddScoped<ExternalJsonDataService>();
 builder.Services.AddScoped<SupplierEmailService>();
+builder.Services.AddScoped<PurchaseOrderDocumentService>();
 builder.Services.AddSingleton<ExternalApiDataStore>();
 
 // Swagger / OpenAPI at /api/docs/ and /api/schema/
@@ -121,6 +122,8 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<WmsDbContext>();
     var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
     await db.Database.EnsureCreatedAsync();
+    await PreOrderSchemaMigration.MigrateAsync(db);
+    await WorkflowSchemaMigration.ApplyAsync(db);
     await SeedData.SeedAsync(db, hasher, reset: resetSeed);
 
     var externalDataStore = scope.ServiceProvider.GetRequiredService<ExternalApiDataStore>();

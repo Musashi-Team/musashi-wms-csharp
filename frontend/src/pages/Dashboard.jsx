@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowDownCircle, ArrowRight, CalendarDays, ClipboardList, Clock, Hourglass, Package, Plus, Timer } from 'lucide-react';
+import { Activity, ArrowDownCircle, ArrowRight, CalendarDays, ClipboardList, Clock, Hourglass, Package, Timer } from 'lucide-react';
 import api, { errMsg } from '../api/client';
 import { ActivityChart, AssetHealthChart, HEALTH_COLORS } from '../components/Charts';
 import SummaryCard from '../components/SummaryCard';
-import PreOrderForm from '../components/PreOrderForm';
-import PreOrdersPanel from '../components/PreOrdersPanel';
-import { Spinner } from '../components/ui';
+import { Modal, Pagination, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -14,14 +12,7 @@ import { useToast } from '../context/ToastContext';
 import { can } from '../utils/permissions';
 import { pct } from '../utils/format';
 
-const RULES_KEY = 'musashi_stock_rules_v1';
 const INBOUND_KEY = 'musashi_inbound_logs_v1';
-const INDONESIAN_CHART_LABELS = {
-  Jan: 'Jan', Feb: 'Feb', Mar: 'Mar', Apr: 'Apr', May: 'Mei', Jun: 'Jun',
-  Jul: 'Jul', Aug: 'Agu', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Des',
-  Mon: 'Sen', Tue: 'Sel', Wed: 'Rab', Thu: 'Kam', Fri: 'Jum', Sat: 'Sab', Sun: 'Min',
-};
-
 function readStorageJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -76,13 +67,13 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [items, setItems] = useState([]);
   const [movements, setMovements] = useState([]);
-  const [requestPoActivity, setRequestPoActivity] = useState([]);
+  const [stockRequestActivity, setStockRequestActivity] = useState([]);
   const [period, setPeriod] = useState('weekly');
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [rulesById, setRulesById] = useState(() => readStorageJson(RULES_KEY, {}));
   const [inboundLogs, setInboundLogs] = useState(() => readStorageJson(INBOUND_KEY, {}));
+  const [selectedDetail, setSelectedDetail] = useState('');
+  const [detailPage, setDetailPage] = useState(1);
 
   const PERIODS = [
     { value: 'weekly', label: t('weekly', 'Weekly') },
@@ -94,16 +85,8 @@ export default function Dashboard() {
     monthly: t('last30Days', 'Last 30 days'),
     yearly: new Date().getFullYear(),
   };
-  const chartActivity = lang === 'id'
-    ? requestPoActivity.map((entry) => ({
-      ...entry,
-      label: entry.label.replace(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/, (label) => INDONESIAN_CHART_LABELS[label]),
-    }))
-    : requestPoActivity;
-
   useEffect(() => {
     const syncLocal = () => {
-      setRulesById(readStorageJson(RULES_KEY, {}));
       setInboundLogs(readStorageJson(INBOUND_KEY, {}));
     };
     window.addEventListener('storage', syncLocal);
@@ -130,8 +113,8 @@ export default function Dashboard() {
   const loadInventoryContext = useCallback(async () => {
     try {
       const [itemsRes, movesRes] = await Promise.allSettled([
-        api.get('/inventory/items/', { params: { ...(warehouseId ? { warehouse: warehouseId } : {}), page_size: 100 } }),
-        api.get('/inventory/movements/', { params: { ...(warehouseId ? { warehouse: warehouseId } : {}), page_size: 100 } }),
+        api.get('/inventory/items/', { params: { ...(warehouseId ? { warehouse: warehouseId } : {}), page_size: 500 } }),
+        api.get('/inventory/movements/', { params: { ...(warehouseId ? { warehouse: warehouseId } : {}), page_size: 500 } }),
       ]);
       if (itemsRes.status === 'fulfilled') {
         const d = itemsRes.value?.data;
@@ -148,14 +131,58 @@ export default function Dashboard() {
 
   const loadActivity = useCallback(async () => {
     try {
-      const { data } = await api.get('/dashboard/activity/', {
-        params: { ...(warehouseId ? { warehouse: warehouseId } : {}), period },
-      });
-      setRequestPoActivity(Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []);
+      const { data } = await api.get('/stock-requests/');
+      const requests = (Array.isArray(data) ? data : []).filter((request) =>
+        !warehouseId || String(request.warehouse) === String(warehouseId)
+      );
+      const now = new Date();
+      const range = period === 'weekly' ? 7 : period === 'monthly' ? 30 : 12;
+      const buckets = [];
+      if (period === 'yearly') {
+        for (let month = 0; month < 12; month += 1) {
+          const date = new Date(now.getFullYear(), month, 1);
+          buckets.push({
+            key: `${date.getFullYear()}-${date.getMonth()}`,
+            label: date.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short' }),
+            submitted: 0,
+            completed: 0,
+          });
+        }
+      } else {
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - range + 1);
+        for (let day = 0; day < range; day += 1) {
+          const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + day);
+          const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+          buckets.push({
+            key,
+            label: period === 'weekly'
+              ? date.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { weekday: 'short' })
+              : date.toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { day: '2-digit', month: 'short' }),
+            submitted: 0,
+            completed: 0,
+          });
+        }
+      }
+
+      const keyFor = (value) => {
+        if (!value) return null;
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return null;
+        return period === 'yearly'
+          ? `${date.getFullYear()}-${date.getMonth()}`
+          : `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+      };
+      for (const request of requests) {
+        const submitted = buckets.find((bucket) => bucket.key === keyFor(request.created_at));
+        if (submitted) submitted.submitted += 1;
+        const completed = buckets.find((bucket) => bucket.key === keyFor(request.completed_at));
+        if (completed) completed.completed += 1;
+      }
+      setStockRequestActivity(buckets);
     } catch (e) {
       notifyOnce('activity', errMsg(e));
     }
-  }, [warehouseId, period, notifyOnce]);
+  }, [warehouseId, period, lang, notifyOnce]);
 
   useEffect(() => {
     loadStats();
@@ -204,13 +231,14 @@ export default function Dashboard() {
 
     for (const item of items) {
       if (!item || item.id === undefined) continue;
-      const savedRule = rulesById[String(item.id)];
       const rule = {
-        enabled: savedRule?.enabled ?? true,
-        min: Number(savedRule?.min ?? item.min_stock ?? 0),
-        normal: Number(savedRule?.normal ?? item.normal_stock ?? item.reorder_level ?? 0),
-        max: Number(savedRule?.max ?? item.max_stock ?? 0),
-        leadTimeDays: savedRule?.leadTimeDays ?? item.lead_time_days ?? item.lead_time ?? null,
+        enabled: item.stock_rule_enabled !== false,
+        min: Number(item.min_stock ?? 0),
+        normal: Number(item.normal_stock ?? 0),
+        max: Number(item.max_stock ?? 0),
+        reorderLevel: Number(item.reorder_level ?? 0),
+        reorderQuantity: Number(item.reorder_quantity ?? 0),
+        leadTimeDays: item.lead_time_days ?? item.lead_time ?? null,
       };
       const qty = Number(item.quantity ?? 0);
 
@@ -248,10 +276,11 @@ export default function Dashboard() {
         reduceMaterialQty += qty - rule.max;
         reduceMaterialCount += 1;
       }
-      if (rule.normal > 0 && qty <= rule.normal) {
+      if (rule.reorderLevel > 0 && qty <= rule.reorderLevel) {
         reorderAlerts += 1;
-        const target = rule.max > 0 ? rule.max : rule.normal;
-        reorderQty += Math.max(1, target - qty);
+        reorderQty += rule.reorderQuantity > 0
+          ? rule.reorderQuantity
+          : Math.max(0, rule.normal - qty);
       }
     }
 
@@ -275,11 +304,101 @@ export default function Dashboard() {
       oldestAgingText: formatAgingDuration(oldestArrivalIso, nowMs, t),
       oldestArrivalLabel: formatArrivalDateTime(oldestArrivalIso, lang),
     };
-  }, [items, movements, inboundLogs, rulesById, stats, nowMs, lang, t]);
+  }, [items, movements, inboundLogs, stats, nowMs, lang, t]);
+
+  const detailRows = useMemo(() => {
+    const itemById = new Map(items.map((item) => [String(item.id), item]));
+    const byStockRule = (predicate, detail) => items.filter((item) => {
+      if (!item || item.stock_rule_enabled === false) return false;
+      return predicate(item);
+    }).map((item) => ({
+      id: item.id,
+      sku: item.sku,
+      name: item.name,
+      category: item.category,
+      quantity: item.quantity,
+      unit: item.unit,
+      detail: detail(item),
+    }));
+
+    if (selectedDetail === 'min') {
+      return byStockRule((item) => Number(item.min_stock) > 0 && Number(item.quantity) <= Number(item.min_stock),
+        (item) => `Min ${item.min_stock}`);
+    }
+    if (selectedDetail === 'max' || selectedDetail === 'excess') {
+      return byStockRule((item) => Number(item.max_stock) > 0 && Number(item.quantity) > Number(item.max_stock),
+        (item) => `Maks ${item.max_stock} · kelebihan ${Number(item.quantity) - Number(item.max_stock)}`);
+    }
+    if (selectedDetail === 'reorder' || selectedDetail === 'reorder_qty') {
+      return byStockRule((item) => Number(item.reorder_level) > 0 && Number(item.quantity) <= Number(item.reorder_level),
+        (item) => `Level ${item.reorder_level} · pesan ${item.reorder_quantity || Math.max(0, Number(item.normal_stock) - Number(item.quantity))}`);
+    }
+    if (selectedDetail === 'lead_time') {
+      const configured = items.filter((item) => Number(item.lead_time_days ?? item.lead_time) > 0);
+      if (configured.length > 0) {
+        return configured.map((item) => ({
+          id: item.id, sku: item.sku, name: item.name, category: item.category,
+          quantity: item.quantity, unit: item.unit,
+          detail: `${item.lead_time_days ?? item.lead_time} ${t('daysWord', 'days')}`,
+        }));
+      }
+      return movements.filter((movement) => movement.movement_type === 'out' || Number(movement.change) < 0)
+        .map((movement) => {
+          const item = itemById.get(String(movement.item));
+          return {
+            id: `out-${movement.id}`, sku: item?.sku || movement.item_sku,
+            name: item?.name || movement.item_name, category: item?.category || '-',
+            quantity: item?.quantity ?? '-', unit: item?.unit || '',
+            detail: 'Estimasi 3 hari berdasarkan aktivitas stok keluar',
+          };
+        });
+    }
+    if (selectedDetail === 'oldest') {
+      const records = [];
+      for (const movement of movements) {
+        if (!(movement.movement_type === 'in' || Number(movement.change) > 0)) continue;
+        const item = itemById.get(String(movement.item));
+        records.push({
+          id: `movement-${movement.id}`, sku: item?.sku || movement.item_sku,
+          name: item?.name || movement.item_name, category: item?.category || '-',
+          quantity: movement.quantity, unit: item?.unit || '',
+          detail: formatArrivalDateTime(movement.created_at, lang),
+          date: new Date(movement.created_at).getTime(),
+        });
+      }
+      for (const [itemId, logs] of Object.entries(inboundLogs)) {
+        const item = itemById.get(String(itemId));
+        for (const [index, log] of (Array.isArray(logs) ? logs : []).entries()) {
+          records.push({
+            id: `local-${itemId}-${index}`, sku: item?.sku || '-',
+            name: item?.name || `Item #${itemId}`, category: item?.category || '-',
+            quantity: log.qty, unit: item?.unit || '',
+            detail: formatArrivalDateTime(log.arrivedAt, lang),
+            date: new Date(log.arrivedAt).getTime(),
+          });
+        }
+      }
+      return records.filter((row) => !Number.isNaN(row.date)).sort((a, b) => a.date - b.date);
+    }
+    return [];
+  }, [items, movements, inboundLogs, selectedDetail, lang, t]);
 
   const month = new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short', year: 'numeric' });
   const assets = stats?.assets;
-  const requestPoStats = stats?.pre_orders;
+  const detailTitle = {
+    min: t('minStockTitle', 'Minimum Stock'),
+    max: t('maxStockTitle', 'Maximum Stock'),
+    reorder: t('reorderLevelTitle', 'Re-Order Level'),
+    reorder_qty: t('reorderQtyTitle', 'Re-Order Quantity'),
+    excess: t('excessStockTitle', 'Excess Stock'),
+    lead_time: t('averageItemLeadTime', 'Average Item Lead Time'),
+    oldest: t('oldestStockAge', 'Oldest Stock Age'),
+  }[selectedDetail];
+  const visibleDetailRows = detailRows.slice((detailPage - 1) * 10, detailPage * 10);
+  const openDetails = (type) => {
+    setSelectedDetail(type);
+    setDetailPage(1);
+  };
 
   return (
     <div className="space-y-6">
@@ -292,10 +411,10 @@ export default function Dashboard() {
           <span className="hidden items-center gap-2 rounded-lg border border-ink-line bg-card px-3 py-2 text-sm text-ink-soft sm:inline-flex">
             <CalendarDays size={16} /> {month}
           </span>
-          {can(user, 'preOrders') && (
-            <button className="btn-primary" onClick={() => setCreating(true)}>
-              <Plus size={16} /> {t('createRequestPo', 'Create Request PO')}
-            </button>
+          {can(user, 'stockRequests') && (
+            <Link to="/stock-requests" className="btn-primary">
+              <ClipboardList size={16} /> {user?.role === 'warehouse_staff' ? 'Ajukan kebutuhan barang' : 'Lihat SPB'}
+            </Link>
           )}
         </div>
       </div>
@@ -309,6 +428,7 @@ export default function Dashboard() {
           value={computedStock.belowMin}
           tone={computedStock.belowMin ? 'danger' : 'success'}
           note={computedStock.belowMin ? `${computedStock.belowMin} ${t('minStockBelow', 'items at/below minimum')}` : t('minStockOk', 'All above minimum')}
+          onClick={() => openDetails('min')}
         />
         <SummaryCard
           loading={loading}
@@ -318,6 +438,7 @@ export default function Dashboard() {
           value={computedStock.aboveMax}
           tone={computedStock.aboveMax ? 'warning' : 'success'}
           note={computedStock.aboveMax ? `${computedStock.aboveMax} ${t('maxStockOver', 'items over maximum')}` : t('maxStockOk', 'No overstock')}
+          onClick={() => openDetails('max')}
         />
         <SummaryCard
           loading={loading}
@@ -326,6 +447,7 @@ export default function Dashboard() {
           value={computedStock.reorderAlerts}
           tone={computedStock.reorderAlerts ? 'warning' : 'success'}
           note={computedStock.reorderAlerts ? t('reorderLevelAlert', 'Items reached re-order level') : t('reorderLevelOk', 'No re-order needed')}
+          onClick={() => openDetails('reorder')}
         />
         <SummaryCard
           loading={loading}
@@ -336,6 +458,7 @@ export default function Dashboard() {
           note={t('reorderQtyNote', '{quantity} units to order for {count} items')
             .replace('{quantity}', String(computedStock.reorderQty))
             .replace('{count}', String(computedStock.reorderAlerts))}
+          onClick={() => openDetails('reorder_qty')}
         />
       </div>
 
@@ -352,6 +475,7 @@ export default function Dashboard() {
               ? `${computedStock.reduceMaterialCount} ${t('itemsOverMaxLimit', 'items over the maximum limit')}`
               : t('noExcessStock', 'No excess stock')
           }
+          onClick={() => openDetails('excess')}
         />
         <SummaryCard
           loading={loading}
@@ -360,6 +484,7 @@ export default function Dashboard() {
           value={computedStock.avgLeadTimeDays !== null ? `${computedStock.avgLeadTimeDays} ${t('daysWord', 'days')}` : '-'}
           tone="neutral"
           note={t('estimatedProcurementTime', 'Estimated procurement or fulfillment time')}
+          onClick={() => openDetails('lead_time')}
         />
         <SummaryCard
           loading={loading}
@@ -368,6 +493,7 @@ export default function Dashboard() {
           value={computedStock.oldestAgingText}
           tone="neutral"
           note={`${t('oldestStockReceived', 'Oldest recorded stock receipt')}: ${computedStock.oldestArrivalLabel}`}
+          onClick={() => openDetails('oldest')}
         />
       </div>
 
@@ -376,8 +502,8 @@ export default function Dashboard() {
         <section className="card p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-ink">{t('requestPoActivity', 'Request PO activity')}</h3>
-              <p className="text-sm text-ink-soft">{t('requestPoActivityDesc', 'Submitted vs completed Request PO')} - {PERIOD_NOTE[period]}</p>
+              <h3 className="text-base font-semibold text-ink">{t('stockRequestActivity', 'SPB activity')}</h3>
+              <p className="text-sm text-ink-soft">{t('stockRequestActivityDesc', 'SPB submissions vs completed handovers')} - {PERIOD_NOTE[period]}</p>
             </div>
             <div className="flex items-center gap-4">
               <div className="hidden items-center gap-3 text-xs text-ink-soft sm:flex">
@@ -396,7 +522,7 @@ export default function Dashboard() {
               <div className="flex h-60 items-center justify-center"><Spinner /></div>
             ) : (
               <ActivityChart
-                data={chartActivity}
+                data={stockRequestActivity}
                 completedLabel={t('completed', 'Completed')}
                 submittedLabel={t('submitted', 'Submitted')}
               />
@@ -434,9 +560,49 @@ export default function Dashboard() {
         </section>
       </div>
 
-      <PreOrdersPanel compact counts={requestPoStats && { overdue: requestPoStats.overdue, due_today: requestPoStats.due_today }} />
-
-      <PreOrderForm open={creating} onClose={() => setCreating(false)} />
+      {can(user, 'stockRequests') && (
+        <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
+          <div>
+            <h3 className="font-semibold text-ink">Alur permintaan barang</h3>
+            <p className="mt-1 text-sm text-ink-soft">Pantau SPB, pemeriksaan stok, approval PO, dan penerimaan barang.</p>
+          </div>
+          <Link to="/stock-requests" className="btn-outline">Buka daftar SPB <ArrowRight size={15} /></Link>
+        </section>
+      )}
+      <Modal open={!!selectedDetail} onClose={() => setSelectedDetail('')} title={detailTitle}>
+        <div className="space-y-4">
+          <div className="overflow-x-auto rounded-lg border border-ink-line">
+            <table className="w-full min-w-[640px]">
+              <thead className="border-b border-ink-line bg-page">
+                <tr>
+                  <th className="th">Barang</th>
+                  <th className="th">SKU</th>
+                  <th className="th">Kategori</th>
+                  <th className="th">Stok saat ini</th>
+                  <th className="th">Detail</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-line">
+                {visibleDetailRows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="td font-medium">{row.name}</td>
+                    <td className="td">{row.sku || '-'}</td>
+                    <td className="td">{row.category || '-'}</td>
+                    <td className="td">{row.quantity}{row.unit ? ` ${row.unit}` : ''}</td>
+                    <td className="td">{row.detail}</td>
+                  </tr>
+                ))}
+                {visibleDetailRows.length === 0 && (
+                  <tr><td className="td py-8 text-center text-ink-muted" colSpan={5}>Tidak ada data barang untuk indikator ini.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {detailRows.length > 10 && (
+            <Pagination page={detailPage} pageSize={10} count={detailRows.length} onChange={setDetailPage} />
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -30,8 +30,12 @@ public static class DtoMapper
         Message = n.Message,
         Level = n.Level,
         IsRead = n.IsRead,
+        CanDelete = n.UserId.HasValue,
         CreatedAt = n.CreatedAt,
-        Warehouse = n.WarehouseId
+        Warehouse = n.WarehouseId,
+        RelatedEntityType = n.RelatedEntityType,
+        RelatedEntityId = n.RelatedEntityId,
+        TargetUrl = n.TargetUrl
     };
 
     public static ZoneDto ToDto(WarehouseZone z) => new()
@@ -164,7 +168,9 @@ public static class DtoMapper
         Zone = i.ZoneId,
         ZoneName = i.Zone?.Name,
         Quantity = i.Quantity,
+        StockRuleEnabled = i.StockRuleEnabled,
         MinStock = i.MinStock,
+        NormalStock = i.NormalStock,
         MaxStock = i.MaxStock,
         ReorderLevel = i.ReorderLevel,
         ReorderQuantity = i.ReorderQuantity,

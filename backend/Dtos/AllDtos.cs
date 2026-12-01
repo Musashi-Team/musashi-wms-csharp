@@ -53,8 +53,12 @@ public class NotificationDto
     public string Message { get; set; } = string.Empty;
     public string Level { get; set; } = string.Empty;
     public bool IsRead { get; set; }
+    public bool CanDelete { get; set; }
     public DateTime CreatedAt { get; set; }
     public int? Warehouse { get; set; }
+    public string? RelatedEntityType { get; set; }
+    public int? RelatedEntityId { get; set; }
+    public string? TargetUrl { get; set; }
 }
 
 // ---- Warehouses ----
@@ -147,7 +151,9 @@ public class InventoryItemDto
     public int? Zone { get; set; }
     public string? ZoneName { get; set; }
     public int Quantity { get; set; }
+    public bool StockRuleEnabled { get; set; }
     public int MinStock { get; set; }
+    public int NormalStock { get; set; }
     public int MaxStock { get; set; }
     public int ReorderLevel { get; set; }
     public int ReorderQuantity { get; set; }
@@ -164,7 +170,9 @@ public class InventoryItemWriteRequest
     public int? Warehouse { get; set; }
     public int? Zone { get; set; }
     public int? Quantity { get; set; }
+    public bool? StockRuleEnabled { get; set; }
     public int? MinStock { get; set; }
+    public int? NormalStock { get; set; }
     public int? MaxStock { get; set; }
     public int? ReorderLevel { get; set; }
     public int? ReorderQuantity { get; set; }
@@ -348,4 +356,280 @@ public class PreOrderWriteRequest
     public DateOnly? DueDate { get; set; }
     public int? AssignedTo { get; set; }
     public string? Notes { get; set; }
+}
+
+// ---- Stock request and purchasing workflow ----
+public class StockRequestCreateRequest
+{
+    public int Item { get; set; }
+    public int Quantity { get; set; }
+    public List<StockRequestItemCreateRequest>? Items { get; set; }
+    public string? DepartmentOrLocation { get; set; }
+    public string? Reason { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class StockRequestItemCreateRequest
+{
+    public int Item { get; set; }
+    public int Quantity { get; set; }
+}
+
+public class StockRequestDto
+{
+    public int Id { get; set; }
+    public string RequestNumber { get; set; } = string.Empty;
+    public int Requester { get; set; }
+    public string RequesterName { get; set; } = string.Empty;
+    public int Warehouse { get; set; }
+    public string WarehouseName { get; set; } = string.Empty;
+    public string DepartmentOrLocation { get; set; } = string.Empty;
+    public int? Item { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public string ItemSku { get; set; } = string.Empty;
+    public string Unit { get; set; } = string.Empty;
+    public int RequestedQuantity { get; set; }
+    public int HandedOverQuantity { get; set; }
+    public int ReadyQuantity { get; set; }
+    public int? AvailableQuantity { get; set; }
+    public int? ShortageQuantity { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public int? ProcessedBy { get; set; }
+    public string? ProcessedByName { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? CheckedAt { get; set; }
+    public DateTime? ReadyAt { get; set; }
+    public DateTime? CompletedAt { get; set; }
+    public List<StockRequestItemDto> Items { get; set; } = [];
+    public List<StockRequestLogDto> Logs { get; set; } = [];
+}
+
+public class StockRequestItemDto
+{
+    public int Id { get; set; }
+    public int? Item { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public string ItemSku { get; set; } = string.Empty;
+    public string Unit { get; set; } = string.Empty;
+    public int RequestedQuantity { get; set; }
+    public int HandedOverQuantity { get; set; }
+    public int ReadyQuantity { get; set; }
+    public int? AvailableQuantity { get; set; }
+    public int? ShortageQuantity { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public DateTime? CheckedAt { get; set; }
+    public DateTime? ReadyAt { get; set; }
+    public DateTime? CompletedAt { get; set; }
+}
+
+public class StockRequestLogDto
+{
+    public int Id { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string FromStatus { get; set; } = string.Empty;
+    public string ToStatus { get; set; } = string.Empty;
+    public string Detail { get; set; } = string.Empty;
+    public string? UserName { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class PurchaseRequestCreateRequest
+{
+    public string? SupplierName { get; set; }
+    public string? SupplierEmail { get; set; }
+    public decimal? EstimatedPrice { get; set; }
+    public string? Reason { get; set; }
+    public string? Notes { get; set; }
+}
+
+public class PurchaseRequestReorderCreateRequest
+{
+    public string? SupplierName { get; set; }
+    public string? SupplierEmail { get; set; }
+    public string? Reason { get; set; }
+    public string? Notes { get; set; }
+    public List<PurchaseRequestReorderItemCreateRequest> Items { get; set; } = [];
+}
+
+public class PurchaseRequestReorderItemCreateRequest
+{
+    public int Item { get; set; }
+    public int RequestedQuantity { get; set; }
+    public decimal? EstimatedUnitPrice { get; set; }
+}
+
+public class PurchaseDecisionRequest
+{
+    public string? Reason { get; set; }
+}
+
+public class PurchaseRequestDto
+{
+    public int Id { get; set; }
+    public string RequestNumber { get; set; } = string.Empty;
+    public int? StockRequest { get; set; }
+    public int? StockRequestItem { get; set; }
+    public string StockRequestNumber { get; set; } = string.Empty;
+    public string RequestType { get; set; } = "spb_based";
+    public int RequestedBy { get; set; }
+    public string RequestedByName { get; set; } = string.Empty;
+    public int Warehouse { get; set; }
+    public string WarehouseName { get; set; } = string.Empty;
+    public int? Item { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public string ItemSku { get; set; } = string.Empty;
+    public string Unit { get; set; } = string.Empty;
+    public int RequestedQuantity { get; set; }
+    public int AvailableQuantity { get; set; }
+    public int ShortageQuantity { get; set; }
+    public string SupplierName { get; set; } = string.Empty;
+    public string SupplierEmail { get; set; } = string.Empty;
+    public decimal? EstimatedPrice { get; set; }
+    public int ItemCount { get; set; }
+    public decimal? TotalEstimatedAmount { get; set; }
+    public DateTime RequestDate { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public int? Approver { get; set; }
+    public string? ApproverName { get; set; }
+    public string DecisionReason { get; set; } = string.Empty;
+    public string EmailStatus { get; set; } = string.Empty;
+    public string EmailError { get; set; } = string.Empty;
+    public string ApprovedByName { get; set; } = string.Empty;
+    public string ApprovalStatus { get; set; } = string.Empty;
+    public bool PurchaseOrderDocumentAvailable { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public DateTime? RejectedAt { get; set; }
+    public DateTime? EmailSentAt { get; set; }
+    public DateTime? ReceivedAt { get; set; }
+    public List<PurchaseApprovalDto> Approvals { get; set; } = [];
+    public List<PurchaseRequestLineDto> Items { get; set; } = [];
+    public List<PurchaseRequestLogDto> Logs { get; set; } = [];
+    public List<SupplierEmailLogDto> EmailLogs { get; set; } = [];
+}
+
+public class PurchaseRequestLineDto
+{
+    public int Id { get; set; }
+    public int? Item { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public string ItemSku { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string Unit { get; set; } = string.Empty;
+    public int CurrentStock { get; set; }
+    public int MinStock { get; set; }
+    public int NormalStock { get; set; }
+    public int MaxStock { get; set; }
+    public int ReorderLevel { get; set; }
+    public int ReorderQuantity { get; set; }
+    public int RequestedQuantity { get; set; }
+    public string SupplierName { get; set; } = string.Empty;
+    public string SupplierEmail { get; set; } = string.Empty;
+    public decimal? EstimatedUnitPrice { get; set; }
+}
+
+public class ReorderCandidateDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Sku { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public int CurrentStock { get; set; }
+    public int MinStock { get; set; }
+    public int NormalStock { get; set; }
+    public int MaxStock { get; set; }
+    public int ReorderLevel { get; set; }
+    public int ReorderQuantity { get; set; }
+    public int RecommendedQuantity { get; set; }
+    public string Unit { get; set; } = string.Empty;
+}
+
+public class StockRuleBulkUpdateRequest
+{
+    public List<StockRuleBulkUpdateEntry> Rules { get; set; } = [];
+    public int? Warehouse { get; set; }
+}
+
+public class StockRuleBulkUpdateEntry
+{
+    public int Item { get; set; }
+    public bool Enabled { get; set; } = true;
+    public int MinStock { get; set; }
+    public int NormalStock { get; set; }
+    public int MaxStock { get; set; }
+    public int ReorderLevel { get; set; }
+    public int ReorderQuantity { get; set; }
+}
+
+public class CategoryStockRuleUpdateRequest
+{
+    public string? Category { get; set; }
+    public List<string> Categories { get; set; } = [];
+    public int MinStock { get; set; }
+    public int NormalStock { get; set; }
+    public int MaxStock { get; set; }
+}
+
+public class CategoryStockRulePreviewRequest
+{
+    public List<string> Categories { get; set; } = [];
+}
+
+public class CategoryStockRuleDto
+{
+    public string Category { get; set; } = string.Empty;
+    public int ItemCount { get; set; }
+    public int? MinStock { get; set; }
+    public int? NormalStock { get; set; }
+    public int? MaxStock { get; set; }
+}
+
+public class PurchaseOrderDocumentVerificationDto
+{
+    public string DocumentType { get; set; } = "Purchase Order";
+    public string RequestNumber { get; set; } = string.Empty;
+    public string SupplierName { get; set; } = string.Empty;
+    public string ApprovedBy { get; set; } = string.Empty;
+    public DateTime? ApprovalDate { get; set; }
+    public string ApprovalStatus { get; set; } = string.Empty;
+    public string DocumentIntegrityStatus { get; set; } = string.Empty;
+    public bool DocumentIntegrityVerified { get; set; }
+    public string? DocumentSha256 { get; set; }
+    public string? SuppliedDocumentStatus { get; set; }
+}
+
+public class PurchaseApprovalDto
+{
+    public int Id { get; set; }
+    public string Decision { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public string? ApproverName { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class PurchaseRequestLogDto
+{
+    public int Id { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string FromStatus { get; set; } = string.Empty;
+    public string ToStatus { get; set; } = string.Empty;
+    public string Detail { get; set; } = string.Empty;
+    public string? UserName { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class SupplierEmailLogDto
+{
+    public int Id { get; set; }
+    public string Recipient { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string ErrorMessage { get; set; } = string.Empty;
+    public DateTime AttemptedAt { get; set; }
+    public DateTime? SentAt { get; set; }
 }

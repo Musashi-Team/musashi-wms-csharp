@@ -47,6 +47,67 @@ public class SupplierEmailService(IConfiguration configuration)
         await client.SendMailAsync(message);
     }
 
+    public async Task SendPurchaseRequestAsync(PurchaseRequest purchaseRequest, byte[] purchaseOrderPdf)
+    {
+        if (!IsConfigured)
+            throw new InvalidOperationException("Konfigurasi email supplier belum lengkap.");
+        if (purchaseOrderPdf.Length == 0)
+            throw new InvalidOperationException("Dokumen Purchase Order belum tersedia.");
+
+        var companyName = configuration["PurchaseOrder:CompanyName"]?.Trim();
+        if (string.IsNullOrWhiteSpace(companyName))
+            companyName = "MUSASHI WMS";
+        var companyInformation = string.Join(
+            Environment.NewLine,
+            new[]
+            {
+                configuration["PurchaseOrder:CompanyAddress"]?.Trim(),
+                configuration["PurchaseOrder:CompanyEmail"]?.Trim(),
+                configuration["PurchaseOrder:CompanyPhone"]?.Trim()
+            }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        using var message = new MailMessage
+        {
+            From = new MailAddress(From!),
+            Subject = $"Purchase Order (PO) – {purchaseRequest.RequestNumber} – {companyName}",
+            Body = $"""
+                Dear {purchaseRequest.SupplierName},
+
+                We would like to formally submit our Purchase Order for the items specified in the attached document.
+
+                Please review the attached Purchase Order and confirm receipt of this order.
+
+                Kindly provide us with the estimated delivery date and any additional information regarding the order.
+
+                If you have any questions or require further clarification, please do not hesitate to contact us.
+
+                Thank you for your cooperation and support.
+
+                Best regards,
+
+                {companyName}
+                {companyInformation}
+                """,
+            BodyEncoding = Encoding.UTF8,
+            SubjectEncoding = Encoding.UTF8
+        };
+        message.To.Add(new MailAddress(purchaseRequest.SupplierEmail));
+        var attachmentStream = new MemoryStream(purchaseOrderPdf, writable: false);
+        var attachment = new Attachment(attachmentStream, $"PO_{purchaseRequest.RequestNumber}.pdf", "application/pdf");
+        message.Attachments.Add(attachment);
+
+        using var client = new SmtpClient(Host!, Port)
+        {
+            EnableSsl = configuration.GetValue<bool?>("SupplierEmail:Smtp:EnableSsl") ?? true,
+            UseDefaultCredentials = false,
+            Timeout = 15000
+        };
+
+        if (!string.IsNullOrWhiteSpace(Username))
+            client.Credentials = new NetworkCredential(Username, Password);
+
+        await client.SendMailAsync(message);
+    }
+
     private static string BuildMessage(WorkOrder preOrder) => $"""
         Permintaan purchase order dari Musashi WMS
 

@@ -18,6 +18,8 @@ export const PERMS = {
   preOrderCreate: [SUPER, WH, STAFF],
   preOrderUpdate: [SUPER, WH],
   preOrderApprove: [SUPER],
+  stockRequests: [SUPER, WH, STAFF],
+  purchaseRequests: [SUPER, WH],
   maintenance: [SUPER, WH, STAFF],
   maintenanceComplete: [SUPER, WH, STAFF],
   inventory: [SUPER, WH, STAFF],

@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Languages, LogOut, Menu, Moon, Search, Sun, User } from 'lucide-react';
-import api, { notifyChange } from '../api/client';
+import { Bell, Languages, LogOut, Menu, Moon, Search, Sun, Trash2, User } from 'lucide-react';
+import api, { errMsg, notifyChange } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { ROLE_LABELS } from '../utils/permissions';
 import { fmtDateTime } from '../utils/format';
+import { useToast } from '../context/ToastContext';
+import { Modal } from './ui';
 
 const ROUTE_KEYS = {
   '/': 'dashboard',
   '/assets': 'assets',
   '/pre-orders': 'requestPo',
+  '/stock-requests': 'stockRequests',
+  '/purchase-requests': 'purchaseRequests',
   '/approval': 'approval',
   '/maintenance': 'maintenance',
   '/inventory': 'inventory',
@@ -23,6 +27,8 @@ const ROUTE_KEYS = {
 
 const ROUTE_FALLBACKS = {
   '/pre-orders': 'Request PO',
+  '/stock-requests': 'Stock Requests',
+  '/purchase-requests': 'Purchase Requests',
   '/approval': 'Approval',
 };
 
@@ -38,15 +44,26 @@ function useOutsideClose(ref, onClose) {
 
 function Notifications({ t }) {
   const { warehouseId } = useFacility();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [clearAllOpen, setClearAllOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const ref = useRef(null);
   useOutsideClose(ref, () => setOpen(false));
 
   const load = async () => {
     try {
-      const { data } = await api.get('/notifications/', { params: { page_size: 10, warehouse: warehouseId || undefined } });
-      setItems(data.results || []);
+      const params = { warehouse: warehouseId || undefined };
+      const [list, unread] = await Promise.all([
+        api.get('/notifications/', { params: { ...params, page_size: 10 } }),
+        api.get('/notifications/', { params: { ...params, is_read: false, page_size: 1 } }),
+      ]);
+      setItems(list.data.results || []);
+      setUnreadCount(Number(unread.data.count) || 0);
     } catch {
       /* notifikasi tidak kritis */
     }
@@ -57,15 +74,71 @@ function Notifications({ t }) {
     return () => window.removeEventListener('wms:data-changed', load);
   }, [warehouseId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const unread = items.filter((n) => !n.is_read).length;
+  const unread = unreadCount;
   const markAll = async () => {
-    await api.post('/notifications/read-all/');
-    load();
+    try {
+      await api.post('/notifications/read-all/');
+      setItems((current) => current.map((item) => ({ ...item, is_read: true })));
+      setUnreadCount(0);
+    } catch (error) {
+      toast.error(errMsg(error));
+    }
   };
   const markOne = async (n) => {
-    if (!n.is_read) {
-      await api.post(`/notifications/${n.id}/read/`);
-      load();
+    try {
+      if (!n.is_read) await api.post(`/notifications/${n.id}/read/`);
+      setItems((current) => current.map((item) => item.id === n.id ? { ...item, is_read: true } : item));
+      if (!n.is_read) setUnreadCount((count) => Math.max(0, count - 1));
+      const fallbackTarget = n.related_entity_type === 'stock_request' && n.related_entity_id
+        ? `/stock-requests?spbId=${n.related_entity_id}`
+        : n.related_entity_type === 'purchase_request' && n.related_entity_id
+          ? `${user?.role === 'super_admin' ? '/approval' : '/purchase-requests'}?purchaseRequestId=${n.related_entity_id}`
+          : null;
+      const target = n.target_url || fallbackTarget;
+      setOpen(false);
+      if (!target) {
+        toast.error('Notifikasi ini tidak memiliki transaksi tujuan.');
+        return;
+      }
+      if (!target.startsWith('/') || target.startsWith('//')) {
+        toast.error('Tujuan notifikasi tidak valid.');
+        return;
+      }
+      navigate(target);
+    } catch (error) {
+      toast.error(errMsg(error));
+    }
+  };
+
+  const deleteOne = async (event, notification) => {
+    event.stopPropagation();
+    setDeletingId(notification.id);
+    try {
+      await api.delete(`/notifications/${notification.id}/`);
+      setItems((current) => current.filter((item) => item.id !== notification.id));
+      if (!notification.is_read) setUnreadCount((count) => Math.max(0, count - 1));
+      notifyChange();
+      toast.success(t('notificationDeleted', 'Notification deleted.'));
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const clearAll = async () => {
+    setDeletingId('all');
+    try {
+      const { data } = await api.delete('/notifications/clear-all/');
+      setItems((current) => current.filter((item) => !item.can_delete));
+      setUnreadCount((count) => Math.max(0, count - Number(data.unread_deleted_count || 0)));
+      setClearAllOpen(false);
+      notifyChange();
+      toast.success(t('notificationsCleared', 'Your notifications were cleared.'));
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -74,42 +147,74 @@ function Notifications({ t }) {
       <button
         onClick={() => setOpen((o) => !o)}
         className="relative rounded-lg p-2 text-ink-soft hover:bg-page"
-        aria-label={t('notifications', 'Notifications')}
+        aria-label={`${t('notifications', 'Notifications')}${unread > 0 ? ` (${unread})` : ''}`}
       >
         <Bell size={19} />
-        {unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-500" />}
+        {unread > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-brand-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
         <div className="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border border-ink-line bg-card shadow-lg">
           <div className="flex items-center justify-between border-b border-ink-line px-4 py-3">
             <p className="text-sm font-semibold text-ink">{t('notifications', 'Notifications')}</p>
-            {unread > 0 && (
-              <button onClick={markAll} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
-                {t('markAllRead', 'Mark all read')}
+            <div className="flex items-center gap-3">
+              {unread > 0 && (
+                <button onClick={markAll} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
+                  {t('markAllRead', 'Mark all read')}
+                </button>
+              )}
+              <button onClick={() => setClearAllOpen(true)} className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
+                {t('clearAllNotifications', 'Clear all')}
               </button>
-            )}
+            </div>
           </div>
           <ul className="max-h-80 divide-y divide-ink-line overflow-y-auto">
             {items.length === 0 && (
               <li className="px-4 py-6 text-center text-sm text-ink-muted">{t('noNotifications', 'No notifications.')}</li>
             )}
             {items.map((n) => (
-              <li
-                key={n.id}
-                onClick={() => markOne(n)}
-                className={`flex cursor-pointer gap-3 px-4 py-3 hover:bg-page ${n.is_read ? 'opacity-60' : ''}`}
-              >
-                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${LEVEL_DOT[n.level]}`} />
-                <div>
-                  <p className="text-sm font-medium text-ink">{n.title}</p>
-                  {n.message && <p className="text-xs text-ink-soft">{n.message}</p>}
-                  <p className="mt-0.5 text-[11px] text-ink-muted">{fmtDateTime(n.created_at)}</p>
-                </div>
+              <li key={n.id} className={`flex items-center gap-1 px-2 hover:bg-page ${n.is_read ? 'opacity-60' : ''}`}>
+                <button
+                  type="button"
+                  onClick={() => markOne(n)}
+                  className="flex min-w-0 flex-1 cursor-pointer gap-3 px-2 py-3 text-left"
+                >
+                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${LEVEL_DOT[n.level] || 'bg-gray-400'}`} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-ink">{n.title}</span>
+                    {n.message && <span className="block break-words text-xs text-ink-soft">{n.message}</span>}
+                    <span className="mt-0.5 block text-[11px] text-ink-muted">{fmtDateTime(n.created_at)}</span>
+                  </span>
+                </button>
+                {n.can_delete && (
+                  <button
+                    type="button"
+                    onClick={(event) => deleteOne(event, n)}
+                    disabled={deletingId === n.id}
+                    className="shrink-0 rounded-md p-2 text-ink-muted hover:bg-brand-50 hover:text-brand-600 disabled:opacity-50"
+                    title={t('deleteNotification', 'Delete notification')}
+                    aria-label={t('deleteNotification', 'Delete notification')}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         </div>
       )}
+      <Modal open={clearAllOpen} onClose={() => setClearAllOpen(false)} title={t('clearAllNotifications', 'Clear all notifications')}>
+        <div className="space-y-4">
+          <p className="text-sm text-ink-soft">{t('confirmClearAllNotifications', 'Are you sure you want to clear all your notifications?')}</p>
+          <div className="flex justify-end gap-2 border-t border-ink-line pt-4">
+            <button type="button" className="btn-outline" onClick={() => setClearAllOpen(false)} disabled={deletingId === 'all'}>
+              {t('cancel', 'Cancel')}
+            </button>
+            <button type="button" className="btn-primary" onClick={clearAll} disabled={deletingId === 'all'}>
+              {deletingId === 'all' && <Trash2 size={15} />} {t('clearAllNotifications', 'Clear all')}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

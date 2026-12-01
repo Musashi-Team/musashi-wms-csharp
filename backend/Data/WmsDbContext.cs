@@ -15,12 +15,22 @@ public class WmsDbContext : DbContext
     public DbSet<AssetCategory> AssetCategories => Set<AssetCategory>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<CategoryStockRule> CategoryStockRules => Set<CategoryStockRule>();
+    public DbSet<StockRuleAudit> StockRuleAudits => Set<StockRuleAudit>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<MaintenancePlan> MaintenancePlans => Set<MaintenancePlan>();
     public DbSet<MaintenanceHistory> MaintenanceHistories => Set<MaintenanceHistory>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<WorkOrderAttachment> WorkOrderAttachments => Set<WorkOrderAttachment>();
     public DbSet<WorkOrderLog> WorkOrderLogs => Set<WorkOrderLog>();
+    public DbSet<StockRequest> StockRequests => Set<StockRequest>();
+    public DbSet<StockRequestItem> StockRequestItems => Set<StockRequestItem>();
+    public DbSet<StockRequestLog> StockRequestLogs => Set<StockRequestLog>();
+    public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
+    public DbSet<PurchaseRequestLine> PurchaseRequestLines => Set<PurchaseRequestLine>();
+    public DbSet<PurchaseApproval> PurchaseApprovals => Set<PurchaseApproval>();
+    public DbSet<PurchaseRequestLog> PurchaseRequestLogs => Set<PurchaseRequestLog>();
+    public DbSet<SupplierEmailLog> SupplierEmailLogs => Set<SupplierEmailLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -75,6 +85,19 @@ public class WmsDbContext : DbContext
             e.HasOne(i => i.Zone).WithMany(z => z.InventoryItems).HasForeignKey(i => i.ZoneId).OnDelete(DeleteBehavior.SetNull);
         });
 
+        modelBuilder.Entity<StockRuleAudit>(e =>
+        {
+            e.HasIndex(a => a.BatchId);
+            e.HasOne(a => a.Item).WithMany().HasForeignKey(a => a.ItemId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(a => a.User).WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CategoryStockRule>(e =>
+        {
+            e.HasKey(r => r.CategoryKey);
+            e.HasOne(r => r.UpdatedBy).WithMany().HasForeignKey(r => r.UpdatedById).OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<StockMovement>(e =>
         {
             e.HasOne(m => m.Item).WithMany(i => i.Movements).HasForeignKey(m => m.ItemId).OnDelete(DeleteBehavior.Cascade);
@@ -117,6 +140,69 @@ public class WmsDbContext : DbContext
         {
             e.HasOne(l => l.WorkOrder).WithMany(w => w.Logs).HasForeignKey(l => l.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(l => l.User).WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<StockRequest>(e =>
+        {
+            e.HasIndex(r => r.RequestNumber).IsUnique();
+            e.HasIndex(r => new { r.WarehouseId, r.Status });
+            e.HasOne(r => r.Requester).WithMany().HasForeignKey(r => r.RequesterId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Warehouse).WithMany().HasForeignKey(r => r.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Item).WithMany().HasForeignKey(r => r.ItemId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(r => r.ProcessedBy).WithMany().HasForeignKey(r => r.ProcessedById).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<StockRequestItem>(e =>
+        {
+            e.HasIndex(i => new { i.StockRequestId, i.Id });
+            e.HasOne(i => i.StockRequest).WithMany(r => r.Items).HasForeignKey(i => i.StockRequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.Item).WithMany().HasForeignKey(i => i.ItemId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<StockRequestLog>(e =>
+        {
+            e.HasOne(l => l.StockRequest).WithMany(r => r.Logs).HasForeignKey(l => l.StockRequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.StockRequestItem).WithMany().HasForeignKey(l => l.StockRequestItemId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(l => l.User).WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<PurchaseRequest>(e =>
+        {
+            e.HasIndex(r => r.RequestNumber).IsUnique();
+            e.HasIndex(r => r.VerificationToken).IsUnique().HasFilter("\"VerificationToken\" IS NOT NULL");
+            e.HasIndex(r => new { r.WarehouseId, r.Status });
+            e.HasIndex(r => r.StockRequestItemId).IsUnique().HasFilter("\"StockRequestItemId\" IS NOT NULL AND \"Status\" NOT IN ('rejected', 'received')");
+            e.HasOne(r => r.StockRequest).WithMany(s => s.PurchaseRequests).HasForeignKey(r => r.StockRequestId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.StockRequestItem).WithMany(i => i.PurchaseRequests).HasForeignKey(r => r.StockRequestItemId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(r => r.RequestedBy).WithMany().HasForeignKey(r => r.RequestedById).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Warehouse).WithMany().HasForeignKey(r => r.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Item).WithMany().HasForeignKey(r => r.ItemId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(r => r.Approver).WithMany().HasForeignKey(r => r.ApproverId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(r => r.Lines).WithOne(l => l.PurchaseRequest).HasForeignKey(l => l.PurchaseRequestId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PurchaseRequestLine>(e =>
+        {
+            e.HasIndex(l => new { l.PurchaseRequestId, l.Id });
+            e.HasIndex(l => l.ActiveReorderItemKey).IsUnique().HasFilter("\"ActiveReorderItemKey\" IS NOT NULL");
+            e.HasOne(l => l.Item).WithMany().HasForeignKey(l => l.ItemId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<PurchaseApproval>(e =>
+        {
+            e.HasOne(a => a.PurchaseRequest).WithMany(r => r.Approvals).HasForeignKey(a => a.PurchaseRequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(a => a.Approver).WithMany().HasForeignKey(a => a.ApproverId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseRequestLog>(e =>
+        {
+            e.HasOne(l => l.PurchaseRequest).WithMany(r => r.Logs).HasForeignKey(l => l.PurchaseRequestId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.User).WithMany().HasForeignKey(l => l.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<SupplierEmailLog>(e =>
+        {
+            e.HasOne(l => l.PurchaseRequest).WithMany(r => r.EmailLogs).HasForeignKey(l => l.PurchaseRequestId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -62,4 +62,27 @@ public class NotificationsController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok(new { detail = "ok" });
     }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var userId = ControllerHelper.GetUserId(User);
+        var notification = await _db.Notifications
+            .FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId);
+        if (notification is null) return NotFound();
+
+        _db.Notifications.Remove(notification);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("clear-all")]
+    public async Task<IActionResult> ClearAll()
+    {
+        var userId = ControllerHelper.GetUserId(User);
+        var ownedNotifications = _db.Notifications.Where(n => n.UserId == userId);
+        var unreadDeletedCount = await ownedNotifications.CountAsync(n => !n.IsRead);
+        var deletedCount = await ownedNotifications.ExecuteDeleteAsync();
+        return Ok(new { deleted_count = deletedCount, unread_deleted_count = unreadDeletedCount });
+    }
 }

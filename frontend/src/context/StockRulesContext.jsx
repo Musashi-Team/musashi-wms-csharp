@@ -56,19 +56,21 @@ export function StockRulesProvider({ children }) {
     (async () => {
       try {
         const { data } = await api.get('/stock-rules/', {
-          params: warehouseId ? { warehouse: warehouseId } : undefined,
+          params: { page_size: 500, ...(warehouseId ? { warehouse: warehouseId } : {}) },
         });
         const list = Array.isArray(data) ? data : data?.results;
         if (!active || !Array.isArray(list) || list.length === 0) return;
         const mapped = {};
         for (const row of list) {
-          const id = row.item ?? row.inventory_item ?? row.id;
+          const id = row.id;
           if (id === undefined || id === null) continue;
           mapped[String(id)] = {
-            enabled: row.enabled ?? row.is_active ?? true,
-            min: row.min_stock ?? row.min ?? 0,
-            normal: row.normal_stock ?? row.reorder_level ?? row.normal ?? 0,
-            max: row.max_stock ?? row.max ?? 0,
+            enabled: row.stock_rule_enabled ?? true,
+            min: row.min_stock ?? 0,
+            normal: row.normal_stock ?? 0,
+            max: row.max_stock ?? 0,
+            reorderLevel: row.reorder_level ?? 0,
+            reorderQuantity: row.reorder_quantity ?? 0,
             leadTimeDays: row.lead_time_days ?? row.lead_time ?? undefined,
           };
         }
@@ -114,8 +116,10 @@ export function StockRulesProvider({ children }) {
       return {
         enabled: saved?.enabled ?? true,
         min: Number(saved?.min ?? item.min_stock ?? 0),
-        normal: Number(saved?.normal ?? item.normal_stock ?? item.reorder_level ?? 0),
+        normal: Number(saved?.normal ?? item.normal_stock ?? 0),
         max: Number(saved?.max ?? item.max_stock ?? 0),
+        reorderLevel: Number(saved?.reorderLevel ?? item.reorder_level ?? 0),
+        reorderQuantity: Number(saved?.reorderQuantity ?? item.reorder_quantity ?? 0),
         leadTimeDays: saved?.leadTimeDays ?? item.lead_time_days ?? item.lead_time ?? null,
       };
     },

@@ -19,20 +19,17 @@ public class PreOrdersController : ControllerBase
     private readonly WmsBusinessService _biz;
     private readonly IWebHostEnvironment _env;
     private readonly SupplierEmailService _supplierEmail;
-    private readonly ILogger<PreOrdersController> _logger;
 
     public PreOrdersController(
         WmsDbContext db,
         WmsBusinessService biz,
         IWebHostEnvironment env,
-        SupplierEmailService supplierEmail,
-        ILogger<PreOrdersController> logger)
+        SupplierEmailService supplierEmail)
     {
         _db = db;
         _biz = biz;
         _env = env;
         _supplierEmail = supplierEmail;
-        _logger = logger;
     }
 
     private IQueryable<WorkOrder> PreOrderQuery()
@@ -131,133 +128,22 @@ public class PreOrdersController : ControllerBase
 
     [HttpPost]
     [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
-    public async Task<IActionResult> Create([FromBody] PreOrderWriteRequest req)
+    public Task<IActionResult> Create([FromBody] PreOrderWriteRequest req)
     {
-        if (!req.Warehouse.HasValue || !req.InventoryItem.HasValue || !req.OrderDate.HasValue)
-            return BadRequest(new { detail = "Produk, warehouse, dan tanggal pemesanan wajib diisi." });
-        if (string.IsNullOrWhiteSpace(req.SupplierEmail) || !MailAddress.TryCreate(req.SupplierEmail.Trim(), out _))
-            return BadRequest(new { supplier_email = "Email supplier wajib diisi dengan alamat yang valid." });
-        if (!req.Quantity.HasValue || req.Quantity.Value < 1)
-            return BadRequest(new { quantity = "Jumlah pesanan minimal 1." });
-        var processingDays = req.SupplierProcessingDays ?? 3;
-        var shippingDays = req.ShippingDays ?? 3;
-        var inboundDays = req.InboundDays ?? 2;
-        if (!TryGetArrivalDate(req.OrderDate.Value, processingDays, shippingDays, inboundDays, out var arrivalDate))
-            return BadRequest(new { lead_time = "Durasi tiap tahap harus minimal 0 hari dan estimasi tanggal tiba harus valid." });
-
-        if (req.Zone.HasValue)
+        return Task.FromResult<IActionResult>(StatusCode(StatusCodes.Status410Gone, new
         {
-            var z = await _db.WarehouseZones.FindAsync(req.Zone.Value);
-            if (z is null || z.WarehouseId != req.Warehouse.Value)
-                return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
-        }
-        if (req.Asset.HasValue)
-        {
-            var a = await _db.Assets.FindAsync(req.Asset.Value);
-            if (a is null || a.WarehouseId != req.Warehouse.Value)
-                return BadRequest(new { asset = "Aset bukan milik warehouse yang dipilih." });
-        }
-        var item = await _db.InventoryItems.FindAsync(req.InventoryItem.Value);
-        if (item is null || item.WarehouseId != req.Warehouse.Value)
-            return BadRequest(new { inventory_item = "Produk bukan milik warehouse yang dipilih." });
-
-        var allNums = await _db.WorkOrders
-            .Where(w => w.InventoryItemId.HasValue)
-            .Select(w => w.WoNumber)
-            .ToListAsync();
-        var maxNum = allNums
-            .Select(n => n.Length > 3
-                && (n.StartsWith("PO-", StringComparison.OrdinalIgnoreCase) || n.StartsWith("WO-", StringComparison.OrdinalIgnoreCase))
-                && int.TryParse(n[3..], out var value)
-                    ? value
-                    : 0)
-            .DefaultIfEmpty(1000)
-            .Max();
-
-        var userId = ControllerHelper.GetUserId(User);
-        var preOrder = new WorkOrder
-        {
-            WoNumber = $"PO-{maxNum + 1}",
-            Title = item.Name,
-            Description = req.Description ?? string.Empty,
-            AssetId = req.Asset,
-            InventoryItemId = item.Id,
-            ProductSku = item.Sku,
-            ProductName = item.Name,
-            SupplierEmail = req.SupplierEmail.Trim(),
-            QuantityRequested = req.Quantity.Value,
-            OrderDate = req.OrderDate.Value,
-            IsUrgent = req.IsUrgent ?? false,
-            SupplierProcessingDays = processingDays,
-            ShippingDays = shippingDays,
-            InboundDays = inboundDays,
-            WarehouseId = req.Warehouse.Value,
-            ZoneId = req.Zone,
-            WoType = string.IsNullOrWhiteSpace(req.WoType) ? "corrective" : req.WoType,
-            Priority = string.IsNullOrWhiteSpace(req.Priority) ? "medium" : req.Priority,
-            Status = "pending_approval",
-            DueDate = arrivalDate,
-            AssignedToId = req.AssignedTo,
-            CreatedById = userId,
-            Notes = req.Notes ?? string.Empty,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-        _db.WorkOrders.Add(preOrder);
-        await _db.SaveChangesAsync();
-
-        if (preOrder.Status == "completed")
-            await AfterStatusChangeAsync(preOrder);
-
-        await _biz.LogWorkOrderEventAsync(preOrder.Id, userId, "created", $"Request PO dibuat dengan status {WorkOrder.GetStatusDisplay(preOrder.Status)}");
-
-        var created = await PreOrderQuery().FirstAsync(w => w.Id == preOrder.Id);
-        return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(created, Request));
+            detail = "Pembuatan PO langsung telah dinonaktifkan. Ajukan SPB melalui workflow Stock Request."
+        }));
     }
 
     [HttpPost("{id:int}/approve")]
     [RolePermission(Roles.SuperAdmin)]
-    public async Task<IActionResult> Approve(int id)
+    public Task<IActionResult> Approve(int id)
     {
-        var preOrder = await PreOrderQuery().FirstOrDefaultAsync(w => w.Id == id);
-        if (preOrder is null) return NotFound();
-        if (preOrder.Status != "pending_approval")
-            return Conflict(new { status = "Hanya Request PO yang menunggu persetujuan yang dapat di-approve." });
-        if (!_supplierEmail.IsConfigured)
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
-            {
-                detail = "Konfigurasi SMTP supplier belum lengkap. Request tetap menunggu persetujuan."
-            });
-
-        try
+        return Task.FromResult<IActionResult>(StatusCode(StatusCodes.Status410Gone, new
         {
-            await _supplierEmail.SendPreOrderAsync(preOrder);
-        }
-        catch (SmtpException ex)
-        {
-            _logger.LogError(ex, "Gagal mengirim PO {PoNumber} ke supplier.", preOrder.PoNumber);
-            return StatusCode(StatusCodes.Status502BadGateway, new
-            {
-                detail = "Email ke supplier gagal dikirim. Request tetap menunggu persetujuan."
-            });
-        }
-        catch (FormatException ex)
-        {
-            _logger.LogError(ex, "Alamat email supplier atau pengirim tidak valid untuk PO {PoNumber}.", preOrder.PoNumber);
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
-            {
-                detail = "Alamat email SMTP tidak valid. Request tetap menunggu persetujuan."
-            });
-        }
-
-        var userId = ControllerHelper.GetUserId(User);
-        preOrder.Status = "approved";
-        preOrder.SupplierEmailSentAt = DateTime.UtcNow;
-        preOrder.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
-        await _biz.LogWorkOrderEventAsync(preOrder.Id, userId, "approved", "Request PO disetujui dan email pesanan berhasil dikirim ke supplier.");
-        var approved = await PreOrderQuery().FirstAsync(w => w.Id == preOrder.Id);
-        return Ok(DtoMapper.ToDto(approved, Request));
+            detail = "Approval PO lama telah dinonaktifkan. Gunakan Purchase Approval dari workflow Stock Request."
+        }));
     }
 
     [HttpPut("{id:int}")]
