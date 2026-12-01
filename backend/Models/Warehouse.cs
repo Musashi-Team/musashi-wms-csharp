@@ -14,11 +14,12 @@ public class Warehouse
     [Required, MaxLength(20)]
     public string Code { get; set; } = string.Empty;
 
-    public string Address { get; set; } = string.Empty;
+    public int? PlantId { get; set; }
+    public Plant? Plant { get; set; }
+
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-    public List<WarehouseZone> Zones { get; set; } = [];
     public List<User> Users { get; set; } = [];
     public List<Asset> Assets { get; set; } = [];
     public List<InventoryItem> InventoryItems { get; set; } = [];
@@ -26,12 +27,10 @@ public class Warehouse
     public List<MaintenancePlan> MaintenancePlans { get; set; } = [];
 }
 
-[Table("warehouse_zones")]
-public class WarehouseZone
+[Table("plants")]
+public class Plant
 {
     public int Id { get; set; }
-    public int WarehouseId { get; set; }
-    public Warehouse Warehouse { get; set; } = null!;
 
     [Required, MaxLength(80)]
     public string Name { get; set; } = string.Empty;
@@ -39,9 +38,8 @@ public class WarehouseZone
     [Required, MaxLength(20)]
     public string Code { get; set; } = string.Empty;
 
-    [MaxLength(200)]
-    public string Description { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
 
-    public List<Asset> Assets { get; set; } = [];
-    public List<InventoryItem> InventoryItems { get; set; } = [];
+    public List<Warehouse> Warehouses { get; set; } = [];
+    public List<User> Users { get; set; } = [];
 }

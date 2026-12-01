@@ -80,13 +80,13 @@ public class ReportsController : ControllerBase
 
     private async Task<(string, string[], List<object?[]>)> BuildAssetReportAsync(int? warehouse)
     {
-        var q = _db.Assets.Include(a => a.Category).Include(a => a.Zone).AsQueryable();
+        var q = _db.Assets.Include(a => a.Category).Include(a => a.Warehouse).ThenInclude(w => w.Plant).AsQueryable();
         if (warehouse.HasValue) q = q.Where(a => a.WarehouseId == warehouse.Value);
         var list = await q.OrderBy(a => a.AssetId).ToListAsync();
-        var headers = new[] { "Asset ID", "Name", "Category", "Serial Number", "Zone", "Purchase Date", "Condition", "Status" };
+        var headers = new[] { "Asset ID", "Name", "Category", "Serial Number", "Plant", "Purchase Date", "Condition", "Status" };
         var rows = list.Select(a => new object?[]
         {
-            a.AssetId, a.Name, a.Category?.Name ?? "", a.SerialNumber, a.Zone?.Name ?? "",
+            a.AssetId, a.Name, a.Category?.Name ?? "", a.SerialNumber, a.Warehouse.Plant?.Name ?? "",
             a.PurchaseDate?.ToString("yyyy-MM-dd") ?? "", Asset.GetConditionDisplay(a.Condition), Asset.GetStatusDisplay(a.Status)
         }).ToList();
         return ("Asset Report", headers, rows);
@@ -112,15 +112,15 @@ public class ReportsController : ControllerBase
     private async Task<(string, string[], List<object?[]>)> BuildWorkOrderReportAsync(int? warehouse, DateOnly? df, DateOnly? dt)
     {
         await _biz.RefreshOverdueAsync();
-        var q = _db.WorkOrders.Include(w => w.Asset).Include(w => w.Zone).Include(w => w.AssignedTo).AsQueryable();
+        var q = _db.WorkOrders.Include(w => w.Asset).Include(w => w.Warehouse).ThenInclude(warehouse => warehouse.Plant).Include(w => w.AssignedTo).AsQueryable();
         if (warehouse.HasValue) q = q.Where(w => w.WarehouseId == warehouse.Value);
         if (df.HasValue) q = q.Where(w => w.DueDate >= df.Value);
         if (dt.HasValue) q = q.Where(w => w.DueDate <= dt.Value);
         var list = await q.OrderBy(w => w.DueDate).ThenByDescending(w => w.Id).ToListAsync();
-        var headers = new[] { "WO ID", "Title", "Asset", "Zone", "Type", "Priority", "Status", "Due Date", "Assigned To", "Completed At" };
+        var headers = new[] { "WO ID", "Title", "Asset", "Plant", "Type", "Priority", "Status", "Due Date", "Assigned To", "Completed At" };
         var rows = list.Select(w => new object?[]
         {
-            w.WoNumber, w.Title, w.Asset?.Name ?? "", w.Zone?.Name ?? "",
+            w.WoNumber, w.Title, w.Asset?.Name ?? "", w.Warehouse.Plant?.Name ?? "",
             WorkOrder.GetWoTypeDisplay(w.WoType), WorkOrder.GetPriorityDisplay(w.Priority),
             WorkOrder.GetStatusDisplay(w.Status), w.DueDate.ToString("yyyy-MM-dd"),
             w.AssignedTo?.DisplayName ?? "", FmtDt(w.CompletedAt)

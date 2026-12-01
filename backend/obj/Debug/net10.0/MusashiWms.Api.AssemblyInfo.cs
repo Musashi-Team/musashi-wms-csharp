@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("MusashiWms.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+af4e3b4eecfab86ce78d944ca081858bf2654a88")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9a6761b432a3ed069443a2310a827123bd210046")]
 [assembly: System.Reflection.AssemblyProductAttribute("MusashiWms.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MusashiWms.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

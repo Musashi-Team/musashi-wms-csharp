@@ -29,6 +29,8 @@ public class UserDto
     public string Phone { get; set; } = string.Empty;
     public int? Warehouse { get; set; }
     public string? WarehouseName { get; set; }
+    public int? Plant { get; set; }
+    public string? PlantName { get; set; }
     public bool IsActive { get; set; }
     public DateTime DateJoined { get; set; }
 }
@@ -42,6 +44,7 @@ public class UserWriteRequest
     public string? Role { get; set; }
     public string? Phone { get; set; }
     public int? Warehouse { get; set; }
+    public int? Plant { get; set; }
     public bool? IsActive { get; set; }
     public string? Password { get; set; }
 }
@@ -61,23 +64,20 @@ public class NotificationDto
     public string? TargetUrl { get; set; }
 }
 
-// ---- Warehouses ----
-public class ZoneDto
+// ---- Plants & Warehouses ----
+public class PlantDto
 {
     public int Id { get; set; }
-    public int Warehouse { get; set; }
-    public string WarehouseName { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
 }
 
-public class ZoneWriteRequest
+public class PlantWriteRequest
 {
-    public int? Warehouse { get; set; }
     public string? Name { get; set; }
     public string? Code { get; set; }
-    public string? Description { get; set; }
+    public string? Address { get; set; }
 }
 
 public class WarehouseDto
@@ -85,9 +85,9 @@ public class WarehouseDto
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
-    public string Address { get; set; } = string.Empty;
+    public int? Plant { get; set; }
+    public string? PlantName { get; set; }
     public bool IsActive { get; set; }
-    public List<ZoneDto> Zones { get; set; } = [];
     public DateTime CreatedAt { get; set; }
 }
 
@@ -95,7 +95,7 @@ public class WarehouseWriteRequest
 {
     public string? Name { get; set; }
     public string? Code { get; set; }
-    public string? Address { get; set; }
+    public int? Plant { get; set; }
     public bool? IsActive { get; set; }
 }
 
@@ -124,8 +124,8 @@ public class AssetDto
     public string SerialNumber { get; set; } = string.Empty;
     public int Warehouse { get; set; }
     public string WarehouseName { get; set; } = string.Empty;
-    public int? Zone { get; set; }
-    public string? ZoneName { get; set; }
+    public int? Plant { get; set; }
+    public string? PlantName { get; set; }
     public string LocationDetail { get; set; } = string.Empty;
     public DateOnly? PurchaseDate { get; set; }
     public string Condition { get; set; } = string.Empty;
@@ -148,8 +148,8 @@ public class InventoryItemDto
     public string Unit { get; set; } = string.Empty;
     public int Warehouse { get; set; }
     public string WarehouseName { get; set; } = string.Empty;
-    public int? Zone { get; set; }
-    public string? ZoneName { get; set; }
+    public int? Plant { get; set; }
+    public string? PlantName { get; set; }
     public int Quantity { get; set; }
     public bool StockRuleEnabled { get; set; }
     public int MinStock { get; set; }
@@ -168,7 +168,6 @@ public class InventoryItemWriteRequest
     public string? Category { get; set; }
     public string? Unit { get; set; }
     public int? Warehouse { get; set; }
-    public int? Zone { get; set; }
     public int? Quantity { get; set; }
     public bool? StockRuleEnabled { get; set; }
     public int? MinStock { get; set; }
@@ -320,8 +319,8 @@ public class PreOrderDto
     public DateTime? SupplierEmailSentAt { get; set; }
     public int Warehouse { get; set; }
     public string WarehouseName { get; set; } = string.Empty;
-    public int? Zone { get; set; }
-    public string? ZoneName { get; set; }
+    public int? Plant { get; set; }
+    public string? PlantName { get; set; }
     public string WoType { get; set; } = string.Empty;
     public string Priority { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
@@ -349,7 +348,6 @@ public class PreOrderWriteRequest
     public int? ShippingDays { get; set; }
     public int? InboundDays { get; set; }
     public int? Warehouse { get; set; }
-    public int? Zone { get; set; }
     public string? WoType { get; set; }
     public string? Priority { get; set; }
     public string? Status { get; set; }
@@ -574,6 +572,8 @@ public class CategoryStockRuleUpdateRequest
     public int MinStock { get; set; }
     public int NormalStock { get; set; }
     public int MaxStock { get; set; }
+    public int ReorderLevel { get; set; }
+    public int ReorderQuantity { get; set; }
 }
 
 public class CategoryStockRulePreviewRequest
@@ -588,6 +588,8 @@ public class CategoryStockRuleDto
     public int? MinStock { get; set; }
     public int? NormalStock { get; set; }
     public int? MaxStock { get; set; }
+    public int? ReorderLevel { get; set; }
+    public int? ReorderQuantity { get; set; }
 }
 
 public class PurchaseOrderDocumentVerificationDto

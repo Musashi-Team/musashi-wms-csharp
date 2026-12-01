@@ -13,6 +13,7 @@ import { fmtDateTime } from '../utils/format';
 import { can } from '../utils/permissions';
 
 const INBOUND_STORAGE_KEY = 'musashi_inbound_logs_v1';
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 150];
 
 function recordInboundArrival(itemId, qty, arrivedAt = new Date().toISOString()) {
   if (!itemId || Number(qty) <= 0) return;
@@ -36,6 +37,9 @@ const READONLY_OR_SYSTEM_KEYS = new Set([
   'createdAt',
   'updatedAt',
   'warehouse_name',
+  'plant',
+  'plant_name',
+  'zone',
   'zone_name',
   'stock_status',
 ]);
@@ -170,7 +174,6 @@ function renderAnyCell(key, val, row) {
 function ItemForm({ open, item, sampleItem, apiKeys = [], onClose }) {
   const { warehouseId } = useFacility();
   const toast = useToast();
-  const { zones } = useLookups(warehouseId);
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -211,7 +214,6 @@ function ItemForm({ open, item, sampleItem, apiKeys = [], onClose }) {
     }
 
     const payload = { ...form };
-    if ('zone' in payload) payload.zone = payload.zone || null;
     if (!('warehouse' in payload) && warehouseId) {
       payload.warehouse = item ? item.warehouse : warehouseId;
     }
@@ -251,19 +253,6 @@ function ItemForm({ open, item, sampleItem, apiKeys = [], onClose }) {
           value={val}
           onChange={set(key)}
           error={errors[key]}
-        />
-      );
-    }
-
-    if (key === 'zone') {
-      return (
-        <FormSelect
-          key={key}
-          label={label}
-          value={val}
-          onChange={set(key)}
-          error={errors[key]}
-          options={zones.map((z) => ({ value: z.id, label: z.name }))}
         />
       );
     }
@@ -375,9 +364,10 @@ function MovementForm({ item, type, onClose }) {
   );
 }
 
-function Items() {
+function Items({ pageSize, onPageSizeChange }) {
   const { user } = useAuth();
   const { warehouseId } = useFacility();
+  const { t } = useLanguage();
   const toast = useToast();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -386,7 +376,7 @@ function Items() {
   const [editing, setEditing] = useState(undefined);
   const [move, setMove] = useState({ item: null, type: null });
   const [deleting, setDeleting] = useState(null);
-  const { results, count, loading, error } = useList('/inventory/items/', { warehouse: warehouseId, search, category, low_stock: low, page, page_size: 10 });
+  const { results, count, loading, error } = useList('/inventory/items/', { warehouse: warehouseId, search, category, low_stock: low, page, page_size: pageSize });
   const cats = useList('/inventory/items/', { warehouse: warehouseId, page_size: 500 });
   const lowCount = useList('/inventory/items/', { warehouse: warehouseId, low_stock: true, page_size: 1 });
   const canEdit = can(user, 'inventory');
@@ -447,12 +437,18 @@ function Items() {
         <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Cari SKU atau nama..." className="w-full sm:w-64" />
         <FilterDropdown value={category} onChange={(v) => { setCategory(v); setPage(1); }} options={categories.map((c) => ({ value: c, label: c }))} placeholder="All categories" />
         <label className="flex items-center gap-2 text-sm text-ink-soft dark:text-slate-300"><input type="checkbox" checked={low} onChange={(e) => { setLow(e.target.checked); setPage(1); }} /> Low stock only</label>
+        <label className="flex items-center gap-2 text-sm text-ink-soft dark:text-slate-300">
+          {t('rowsPerPage')}
+          <select className="input w-auto py-1.5" value={pageSize} onChange={(e) => { setPage(1); onPageSizeChange(Number(e.target.value)); }}>
+            {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
         {canEdit && <button className="btn-primary ml-auto" onClick={() => setEditing(null)}><Plus size={16} /> Tambah item</button>}
       </div>
       <DragScrollTableWrapper>
         <DataTable columns={columns} rows={results} loading={loading} error={error} empty="Belum ada item inventory." />
       </DragScrollTableWrapper>
-      <Pagination page={page} pageSize={10} count={count} onChange={setPage} />
+      <Pagination page={page} pageSize={pageSize} count={count} onChange={setPage} />
       <ItemForm
         open={editing !== undefined}
         item={editing}
@@ -466,12 +462,13 @@ function Items() {
   );
 }
 
-function Movements() {
+function Movements({ pageSize, onPageSizeChange }) {
   const { warehouseId } = useFacility();
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
-  const { results, count, loading, error } = useList('/inventory/movements/', { item__warehouse: warehouseId, search, movement_type: type, page, page_size: 10 });
+  const { results, count, loading, error } = useList('/inventory/movements/', { item__warehouse: warehouseId, search, movement_type: type, page, page_size: pageSize });
 
   const apiKeys = useMemo(() => collectApiKeys(results), [results]);
 
@@ -488,11 +485,17 @@ function Movements() {
       <div className="flex flex-wrap items-center gap-2 p-4">
         <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Cari item / referensi..." className="w-full sm:w-64" />
         <FilterDropdown value={type} onChange={(v) => { setType(v); setPage(1); }} options={[{ value: 'in', label: 'Stock In' }, { value: 'out', label: 'Stock Out' }, { value: 'adjustment', label: 'Adjustment' }]} placeholder="All types" />
+        <label className="flex items-center gap-2 text-sm text-ink-soft dark:text-slate-300">
+          {t('rowsPerPage')}
+          <select className="input w-auto py-1.5" value={pageSize} onChange={(e) => { setPage(1); onPageSizeChange(Number(e.target.value)); }}>
+            {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
       </div>
       <DragScrollTableWrapper>
         <DataTable columns={columns} rows={results} loading={loading} error={error} empty="Belum ada pergerakan stok." />
       </DragScrollTableWrapper>
-      <Pagination page={page} pageSize={10} count={count} onChange={setPage} />
+      <Pagination page={page} pageSize={pageSize} count={count} onChange={setPage} />
     </>
   );
 }
@@ -500,6 +503,7 @@ function Movements() {
 export default function Inventory() {
   const { t } = useLanguage();
   const [tab, setTab] = useState('items');
+  const [pageSize, setPageSize] = useState(10);
   const tabs = [
     { id: 'items', label: t('itemsTab', 'Items') },
     { id: 'movements', label: t('stockMovementsTab', 'Stock movements') },
@@ -517,7 +521,7 @@ export default function Inventory() {
             <button key={tabItem.id} onClick={() => setTab(tabItem.id)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === tabItem.id ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink-soft hover:text-ink dark:text-slate-400 dark:hover:text-slate-100'}`}>{tabItem.label}</button>
           ))}
         </div>
-        {tab === 'items' ? <Items /> : tab === 'movements' ? <Movements /> : (
+        {tab === 'items' ? <Items pageSize={pageSize} onPageSizeChange={setPageSize} /> : tab === 'movements' ? <Movements pageSize={pageSize} onPageSizeChange={setPageSize} /> : (
           <ExternalApiTables title="Data dari External API" />
         )}
       </section>

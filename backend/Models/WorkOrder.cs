@@ -53,9 +53,6 @@ public class WorkOrder
     public int WarehouseId { get; set; }
     public Warehouse Warehouse { get; set; } = null!;
 
-    public int? ZoneId { get; set; }
-    public WarehouseZone? Zone { get; set; }
-
     [Required, MaxLength(12)]
     public string WoType { get; set; } = "corrective";
 

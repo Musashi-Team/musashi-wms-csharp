@@ -18,5 +18,7 @@ public static class CategoryStockRuleHelper
         item.MinStock = rule.MinStock;
         item.NormalStock = rule.NormalStock;
         item.MaxStock = rule.MaxStock;
+        item.ReorderLevel = rule.ReorderLevel;
+        item.ReorderQuantity = rule.ReorderQuantity;
     }
 }

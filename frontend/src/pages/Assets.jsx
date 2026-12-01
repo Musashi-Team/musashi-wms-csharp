@@ -68,7 +68,7 @@ function renderAnyValue(key, val, row) {
 function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
   const { warehouseId } = useFacility();
   const toast = useToast();
-  const { zones, categories, reloadLookups } = useLookups(warehouseId);
+  const { categories, reloadLookups } = useLookups(warehouseId);
   const [form, setForm] = useState({});
   const [photo, setPhoto] = useState(null);
   const [errors, setErrors] = useState({});
@@ -135,7 +135,7 @@ function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
     });
 
     if (asset) {
-      ['category', 'zone', 'purchase_date'].forEach((k) => k in form && form[k] === '' && fd.append(k, ''));
+      ['category', 'purchase_date'].forEach((k) => k in form && form[k] === '' && fd.append(k, ''));
     }
     if (photo && hasPhotoField) fd.append('photo', photo);
 
@@ -195,19 +195,6 @@ function AssetForm({ open, asset, sampleItem, apiKeys = [], onClose }) {
             </button>
           </div>
         </div>
-      );
-    }
-
-    if (key === 'zone') {
-      return (
-        <FormSelect
-          key={key}
-          label={label}
-          value={val}
-          onChange={set(key)}
-          error={errors[key]}
-          options={zones.map((z) => ({ value: z.id, label: z.name }))}
-        />
       );
     }
 

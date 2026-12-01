@@ -37,9 +37,6 @@ public class Asset
     public int WarehouseId { get; set; }
     public Warehouse Warehouse { get; set; } = null!;
 
-    public int? ZoneId { get; set; }
-    public WarehouseZone? Zone { get; set; }
-
     [MaxLength(120)]
     public string LocationDetail { get; set; } = string.Empty;
 

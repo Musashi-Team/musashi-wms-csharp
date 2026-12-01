@@ -47,7 +47,8 @@ public class DashboardController : ControllerBase
 
         var active = orders.Where(o => WorkOrder.ActiveStatuses.Contains(o.Status));
         var activePreOrders = preOrders.Where(o => WorkOrder.ActiveStatuses.Contains(o.Status));
-        var reorder = items.Where(i => i.Quantity <= i.ReorderLevel);
+        var reorder = items.Where(i =>
+            i.StockRuleEnabled && i.ReorderLevel > 0 && i.Quantity <= i.ReorderLevel);
 
         return Ok(new
         {

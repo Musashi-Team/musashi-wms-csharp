@@ -19,7 +19,7 @@ public class WarehousesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List([FromQuery(Name = "is_active")] bool? isActive, [FromQuery] string? search)
     {
-        var q = _db.Warehouses.Include(w => w.Zones).AsQueryable();
+        var q = _db.Warehouses.Include(w => w.Plant).AsQueryable();
         if (isActive.HasValue) q = q.Where(w => w.IsActive == isActive.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -33,8 +33,8 @@ public class WarehousesController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Retrieve(int id)
     {
-        var w = await _db.Warehouses.Include(x => x.Zones).FirstOrDefaultAsync(x => x.Id == id);
-        return w is null ? NotFound() : Ok(DtoMapper.ToDto(w));
+        var warehouse = await _db.Warehouses.Include(w => w.Plant).FirstOrDefaultAsync(w => w.Id == id);
+        return warehouse is null ? NotFound() : Ok(DtoMapper.ToDto(warehouse));
     }
 
     [HttpPost]
@@ -42,133 +42,149 @@ public class WarehousesController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.Code))
             return BadRequest(new { detail = "Nama dan kode warehouse wajib diisi." });
+        if (!req.Plant.HasValue || !await _db.Plants.AnyAsync(p => p.Id == req.Plant.Value))
+            return BadRequest(new { plant = new[] { "Plant wajib dipilih." } });
         if (await _db.Warehouses.AnyAsync(w => w.Code == req.Code))
             return BadRequest(new { code = new[] { "Kode warehouse sudah dipakai." } });
 
-        var wh = new Warehouse
+        var warehouse = new Warehouse
         {
             Name = req.Name.Trim(),
             Code = req.Code.Trim(),
-            Address = req.Address ?? string.Empty,
+            PlantId = req.Plant,
             IsActive = req.IsActive ?? true,
             CreatedAt = DateTime.UtcNow
         };
-        _db.Warehouses.Add(wh);
+        _db.Warehouses.Add(warehouse);
         await _db.SaveChangesAsync();
-        return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(wh));
+        await _db.Entry(warehouse).Reference(w => w.Plant).LoadAsync();
+        return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(warehouse));
     }
 
     [HttpPut("{id:int}")]
     [HttpPatch("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] WarehouseWriteRequest req)
     {
-        var wh = await _db.Warehouses.Include(w => w.Zones).FirstOrDefaultAsync(w => w.Id == id);
-        if (wh is null) return NotFound();
+        var warehouse = await _db.Warehouses.Include(w => w.Plant).FirstOrDefaultAsync(w => w.Id == id);
+        if (warehouse is null) return NotFound();
 
-        if (!string.IsNullOrWhiteSpace(req.Code) && req.Code != wh.Code)
+        if (!string.IsNullOrWhiteSpace(req.Code) && req.Code != warehouse.Code)
         {
             if (await _db.Warehouses.AnyAsync(w => w.Code == req.Code && w.Id != id))
                 return BadRequest(new { code = new[] { "Kode warehouse sudah dipakai." } });
-            wh.Code = req.Code.Trim();
+            warehouse.Code = req.Code.Trim();
         }
-        if (req.Name is not null) wh.Name = req.Name.Trim();
-        if (req.Address is not null) wh.Address = req.Address;
-        if (req.IsActive.HasValue) wh.IsActive = req.IsActive.Value;
+        if (req.Name is not null) warehouse.Name = req.Name.Trim();
+        if (req.Plant.HasValue || HttpMethods.IsPut(Request.Method))
+        {
+            if (!req.Plant.HasValue || !await _db.Plants.AnyAsync(p => p.Id == req.Plant.Value))
+                return BadRequest(new { plant = new[] { "Plant wajib dipilih." } });
+            warehouse.PlantId = req.Plant;
+        }
+        if (req.IsActive.HasValue) warehouse.IsActive = req.IsActive.Value;
 
         await _db.SaveChangesAsync();
-        return Ok(DtoMapper.ToDto(wh));
+        await _db.Entry(warehouse).Reference(w => w.Plant).LoadAsync();
+        return Ok(DtoMapper.ToDto(warehouse));
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var wh = await _db.Warehouses.FindAsync(id);
-        if (wh is null) return NotFound();
-        _db.Warehouses.Remove(wh);
+        var warehouse = await _db.Warehouses.FindAsync(id);
+        if (warehouse is null) return NotFound();
+        _db.Warehouses.Remove(warehouse);
         await _db.SaveChangesAsync();
         return NoContent();
     }
 }
 
 [ApiController]
+[Route("api/plants")]
 [Route("api/zones")]
 [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin)]
-public class ZonesController : ControllerBase
+public class PlantsController : ControllerBase
 {
     private readonly WmsDbContext _db;
 
-    public ZonesController(WmsDbContext db) => _db = db;
+    public PlantsController(WmsDbContext db) => _db = db;
 
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] int? warehouse, [FromQuery] string? search)
     {
-        var q = _db.WarehouseZones.Include(z => z.Warehouse).AsQueryable();
-        if (warehouse.HasValue) q = q.Where(z => z.WarehouseId == warehouse.Value);
+        var q = _db.Plants.AsQueryable();
+        if (warehouse.HasValue)
+        {
+            var plantId = await _db.Warehouses
+                .Where(w => w.Id == warehouse.Value)
+                .Select(w => w.PlantId)
+                .FirstOrDefaultAsync();
+            q = q.Where(p => p.Id == plantId);
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
-            q = q.Where(z => z.Name.ToLower().Contains(s) || z.Code.ToLower().Contains(s));
+            q = q.Where(p => p.Name.ToLower().Contains(s) || p.Code.ToLower().Contains(s));
         }
-        var projected = q.OrderBy(z => z.WarehouseId).ThenBy(z => z.Name).Select(z => DtoMapper.ToDto(z));
+        var projected = q.OrderBy(p => p.Name).Select(p => DtoMapper.ToDto(p));
         return Ok(await PaginationHelper.PaginateAsync(projected, Request));
     }
 
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Retrieve(int id)
     {
-        var z = await _db.WarehouseZones.Include(x => x.Warehouse).FirstOrDefaultAsync(x => x.Id == id);
-        return z is null ? NotFound() : Ok(DtoMapper.ToDto(z));
+        var plant = await _db.Plants.FirstOrDefaultAsync(p => p.Id == id);
+        return plant is null ? NotFound() : Ok(DtoMapper.ToDto(plant));
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] ZoneWriteRequest req)
+    public async Task<IActionResult> Create([FromBody] PlantWriteRequest req)
     {
-        if (!req.Warehouse.HasValue || string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.Code))
-            return BadRequest(new { detail = "Warehouse, name, dan code wajib diisi." });
-        if (await _db.WarehouseZones.AnyAsync(z => z.WarehouseId == req.Warehouse.Value && z.Code == req.Code))
-            return BadRequest(new { code = "Kode zona sudah dipakai di warehouse ini." });
+        if (string.IsNullOrWhiteSpace(req.Name) || string.IsNullOrWhiteSpace(req.Code))
+            return BadRequest(new { detail = "Nama dan kode plant wajib diisi." });
+        if (await _db.Plants.AnyAsync(p => p.Code == req.Code))
+            return BadRequest(new { code = new[] { "Kode plant sudah dipakai." } });
 
-        var zone = new WarehouseZone
+        var plant = new Plant
         {
-            WarehouseId = req.Warehouse.Value,
             Name = req.Name.Trim(),
             Code = req.Code.Trim(),
-            Description = req.Description ?? string.Empty
+            Address = req.Address?.Trim() ?? string.Empty
         };
-        _db.WarehouseZones.Add(zone);
+        _db.Plants.Add(plant);
         await _db.SaveChangesAsync();
-        await _db.Entry(zone).Reference(z => z.Warehouse).LoadAsync();
-        return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(zone));
+        return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(plant));
     }
 
     [HttpPut("{id:int}")]
     [HttpPatch("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] ZoneWriteRequest req)
+    public async Task<IActionResult> Update(int id, [FromBody] PlantWriteRequest req)
     {
-        var zone = await _db.WarehouseZones.Include(z => z.Warehouse).FirstOrDefaultAsync(z => z.Id == id);
-        if (zone is null) return NotFound();
+        var plant = await _db.Plants.FirstOrDefaultAsync(p => p.Id == id);
+        if (plant is null) return NotFound();
 
-        var whId = req.Warehouse ?? zone.WarehouseId;
-        var code = req.Code ?? zone.Code;
-        if (await _db.WarehouseZones.AnyAsync(z => z.WarehouseId == whId && z.Code == code && z.Id != id))
-            return BadRequest(new { code = "Kode zona sudah dipakai di warehouse ini." });
-
-        zone.WarehouseId = whId;
-        zone.Code = code;
-        if (req.Name is not null) zone.Name = req.Name.Trim();
-        if (req.Description is not null) zone.Description = req.Description;
+        if (!string.IsNullOrWhiteSpace(req.Code) && req.Code != plant.Code)
+        {
+            if (await _db.Plants.AnyAsync(p => p.Code == req.Code && p.Id != id))
+                return BadRequest(new { code = new[] { "Kode plant sudah dipakai." } });
+            plant.Code = req.Code.Trim();
+        }
+        if (req.Name is not null) plant.Name = req.Name.Trim();
+        if (req.Address is not null) plant.Address = req.Address.Trim();
 
         await _db.SaveChangesAsync();
-        await _db.Entry(zone).Reference(z => z.Warehouse).LoadAsync();
-        return Ok(DtoMapper.ToDto(zone));
+        return Ok(DtoMapper.ToDto(plant));
     }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var zone = await _db.WarehouseZones.FindAsync(id);
-        if (zone is null) return NotFound();
-        _db.WarehouseZones.Remove(zone);
+        var plant = await _db.Plants.Include(p => p.Warehouses).FirstOrDefaultAsync(p => p.Id == id);
+        if (plant is null) return NotFound();
+        if (plant.Warehouses.Count > 0)
+            return Conflict(new { detail = "Plant tidak dapat dihapus selama masih memiliki warehouse." });
+
+        _db.Plants.Remove(plant);
         await _db.SaveChangesAsync();
         return NoContent();
     }

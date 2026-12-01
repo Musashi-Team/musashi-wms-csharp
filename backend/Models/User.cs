@@ -32,6 +32,9 @@ public class User
     public int? WarehouseId { get; set; }
     public Warehouse? Warehouse { get; set; }
 
+    public int? PlantId { get; set; }
+    public Plant? Plant { get; set; }
+
     public bool IsActive { get; set; } = true;
     public bool IsSuperuser { get; set; } = false;
     public bool IsStaff { get; set; } = false;

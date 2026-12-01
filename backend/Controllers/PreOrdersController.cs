@@ -37,8 +37,7 @@ public class PreOrdersController : ControllerBase
         var query = _db.WorkOrders
             .Include(w => w.Asset)
             .Include(w => w.InventoryItem)
-            .Include(w => w.Warehouse)
-            .Include(w => w.Zone)
+            .Include(w => w.Warehouse).ThenInclude(warehouse => warehouse.Plant)
             .Include(w => w.AssignedTo)
             .Include(w => w.CreatedBy)
             .Include(w => w.Attachments).ThenInclude(a => a.UploadedBy);
@@ -53,7 +52,7 @@ public class PreOrdersController : ControllerBase
         [FromQuery] string? status,
         [FromQuery] string? priority,
         [FromQuery] int? warehouse,
-        [FromQuery] int? zone,
+        [FromQuery] int? plant,
         [FromQuery] int? asset,
         [FromQuery(Name = "assigned_to")] int? assignedTo,
         [FromQuery(Name = "wo_type")] string? woType,
@@ -72,7 +71,7 @@ public class PreOrdersController : ControllerBase
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(w => w.Status == status);
         if (!string.IsNullOrWhiteSpace(priority)) q = q.Where(w => w.Priority == priority);
         if (warehouse.HasValue) q = q.Where(w => w.WarehouseId == warehouse.Value);
-        if (zone.HasValue) q = q.Where(w => w.ZoneId == zone.Value);
+        if (plant.HasValue) q = q.Where(w => w.Warehouse.PlantId == plant.Value);
         if (asset.HasValue) q = q.Where(w => w.AssetId == asset.Value);
         if (assignedTo.HasValue) q = q.Where(w => w.AssignedToId == assignedTo.Value);
         if (!string.IsNullOrWhiteSpace(woType)) q = q.Where(w => w.WoType == woType);
@@ -164,16 +163,9 @@ public class PreOrdersController : ControllerBase
         if (preOrder.Status == "pending_approval" && req.Status is not null && req.Status != "pending_approval")
             return Conflict(new { status = "Status Request PO hanya dapat berubah melalui proses approval." });
         var whId = req.Warehouse ?? preOrder.WarehouseId;
-        var zoneId = req.Zone.HasValue || HttpMethods.IsPut(Request.Method) ? req.Zone : preOrder.ZoneId;
         var assetId = req.Asset.HasValue || HttpMethods.IsPut(Request.Method) ? req.Asset : preOrder.AssetId;
         var inventoryItemId = req.InventoryItem.HasValue || HttpMethods.IsPut(Request.Method) ? req.InventoryItem : preOrder.InventoryItemId;
 
-        if (zoneId.HasValue)
-        {
-            var z = await _db.WarehouseZones.FindAsync(zoneId.Value);
-            if (z is null || z.WarehouseId != whId)
-                return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
-        }
         if (assetId.HasValue)
         {
             var a = await _db.Assets.FindAsync(assetId.Value);
@@ -220,7 +212,6 @@ public class PreOrdersController : ControllerBase
         if (req.OrderDate.HasValue || req.SupplierProcessingDays.HasValue || req.ShippingDays.HasValue || req.InboundDays.HasValue)
             preOrder.DueDate = arrivalDate;
         preOrder.WarehouseId = whId;
-        preOrder.ZoneId = zoneId;
         if (req.WoType is not null) preOrder.WoType = req.WoType;
         if (req.Priority is not null) preOrder.Priority = req.Priority;
         if (req.Status is not null) preOrder.Status = req.Status;

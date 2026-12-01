@@ -78,10 +78,10 @@ function Profile() {
 
 /* ---------------- Users ---------------- */
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
-const EMPTY_USER = { username: '', first_name: '', last_name: '', email: '', phone: '', role: 'warehouse_staff', warehouse: '', password: '', is_active: true };
+const EMPTY_USER = { username: '', first_name: '', last_name: '', email: '', phone: '', role: 'warehouse_staff', warehouse: '', plant: '', password: '', is_active: true };
 
 function UserForm({ open, user, onClose }) {
-  const { warehouses } = useFacility();
+  const { plants, warehouses } = useFacility();
   const toast = useToast();
   const [form, setForm] = useState(EMPTY_USER);
   const [errors, setErrors] = useState({});
@@ -90,10 +90,13 @@ function UserForm({ open, user, onClose }) {
   useEffect(() => {
     if (!open) return;
     setErrors({});
-    setForm(user ? { username: user.username, first_name: user.first_name, last_name: user.last_name, email: user.email, phone: user.phone, role: user.role, warehouse: user.warehouse || '', password: '', is_active: user.is_active } : EMPTY_USER);
+    setForm(user ? { username: user.username, first_name: user.first_name, last_name: user.last_name, email: user.email, phone: user.phone, role: user.role, warehouse: user.warehouse || '', plant: user.plant || '', password: '', is_active: user.is_active } : EMPTY_USER);
   }, [open, user]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const warehousesForPlant = form.plant
+    ? warehouses.filter((w) => String(w.plant) === String(form.plant))
+    : warehouses;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -102,7 +105,7 @@ function UserForm({ open, user, onClose }) {
     if (!user && !form.password) errs.password = 'Password wajib diisi.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    const payload = { ...form, warehouse: form.warehouse || null };
+    const payload = { ...form, warehouse: form.warehouse || null, plant: form.plant || null };
     if (!payload.password) delete payload.password;
     setSaving(true);
     try {
@@ -130,7 +133,8 @@ function UserForm({ open, user, onClose }) {
         <FormInput label="Email" type="email" value={form.email} onChange={set('email')} error={errors.email} />
         <FormInput label="Telepon" value={form.phone} onChange={set('phone')} />
         <FormSelect label="Role" required value={form.role} onChange={set('role')} placeholder="" options={ROLE_OPTIONS} error={errors.role} />
-        <FormSelect label="Warehouse default" value={form.warehouse} onChange={set('warehouse')} options={warehouses.map((w) => ({ value: w.id, label: w.name }))} />
+        <FormSelect label="Plant" value={form.plant} onChange={(e) => setForm({ ...form, plant: e.target.value, warehouse: '' })} options={plants.map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))} error={errors.plant} />
+        <FormSelect label="Warehouse default" value={form.warehouse} onChange={set('warehouse')} options={warehousesForPlant.map((w) => ({ value: w.id, label: w.name }))} error={errors.warehouse} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Akun aktif</label>
       </form>
     </Modal>
@@ -163,6 +167,7 @@ function Users() {
     { key: 'email', header: 'Email' },
     { key: 'role_display', header: 'Role' },
     { key: 'warehouse_name', header: 'Warehouse' },
+    { key: 'plant_name', header: 'Plant' },
     { key: 'is_active', header: 'State', render: (r) => <span className={`text-xs font-medium ${r.is_active ? 'text-green-700' : 'text-ink-muted'}`}>{r.is_active ? 'Active' : 'Disabled'}</span> },
     { key: 'action', header: 'Action', className: 'text-right', render: (r) => (
       <div className="flex justify-end gap-1">
@@ -186,16 +191,21 @@ function Users() {
   );
 }
 
-/* ---------------- Warehouses & zones ---------------- */
+/* ---------------- Warehouses & plants ---------------- */
 function WarehouseForm({ open, warehouse, onClose }) {
-  const { reload } = useFacility();
+  const { plants, reload } = useFacility();
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', code: '', address: '' });
+  const [form, setForm] = useState({ name: '', code: '', plant: '' });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    if (open) { setErrors({}); setForm(warehouse ? { name: warehouse.name, code: warehouse.code, address: warehouse.address } : { name: '', code: '', address: '' }); }
-  }, [open, warehouse]);
+    if (open) {
+      setErrors({});
+      setForm(warehouse
+        ? { name: warehouse.name, code: warehouse.code, plant: warehouse.plant || '' }
+        : { name: '', code: '', plant: plants[0]?.id || '' });
+    }
+  }, [open, warehouse, plants]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -221,7 +231,52 @@ function WarehouseForm({ open, warehouse, onClose }) {
       <form id="wh-form" onSubmit={submit} className="space-y-4">
         <FormInput label="Nama" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} />
         <FormInput label="Kode" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} error={errors.code} />
-        <FormInput label="Alamat" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+        <FormSelect label="Plant" required value={form.plant} onChange={(e) => setForm({ ...form, plant: e.target.value })} options={plants.map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))} error={errors.plant} />
+      </form>
+    </Modal>
+  );
+}
+
+function PlantForm({ open, plant, onClose }) {
+  const { reload } = useFacility();
+  const toast = useToast();
+  const [form, setForm] = useState({ name: '', code: '', address: '' });
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setErrors({});
+    setForm(plant
+      ? { name: plant.name, code: plant.code, address: plant.address || '' }
+      : { name: '', code: '', address: '' });
+  }, [open, plant]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (plant) await api.patch(`/plants/${plant.id}/`, form);
+      else await api.post('/plants/', form);
+      await reload();
+      notifyChange();
+      toast.success('Plant disimpan.');
+      onClose();
+    } catch (err) {
+      setErrors(fieldErrors(err));
+      toast.error(errMsg(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} size="sm" title={plant ? 'Edit plant' : 'Tambah plant'}
+      footer={<><button className="btn-outline" onClick={onClose}>Batal</button><button type="submit" form="plant-form" className="btn-primary" disabled={saving}>{saving && <Loader2 size={16} className="animate-spin" />} Simpan</button></>}>
+      <form id="plant-form" onSubmit={submit} className="space-y-4">
+        <FormInput label="Nama plant" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} placeholder="Cikarang" />
+        <FormInput label="Kode" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} error={errors.code} placeholder="6410" />
+        <FormInput label="Alamat plant" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} error={errors.address} />
       </form>
     </Modal>
   );
@@ -230,35 +285,12 @@ function WarehouseForm({ open, warehouse, onClose }) {
 function Warehouses() {
   const { reload } = useFacility();
   const toast = useToast();
-  const { results, loading, error } = useList('/warehouses/', { page_size: 200 });
+  const { results: warehouses, loading: warehousesLoading, error: warehousesError } = useList('/warehouses/', { page_size: 200 });
+  const { results: plants, loading: plantsLoading, error: plantsError } = useList('/plants/', { page_size: 200 });
   const [editing, setEditing] = useState(undefined);
-  const [zoneFor, setZoneFor] = useState(null);
-  const [zone, setZone] = useState({ name: '', code: '' });
+  const [editingPlant, setEditingPlant] = useState(undefined);
   const [deleting, setDeleting] = useState(null);
-
-  const addZone = async (e) => {
-    e.preventDefault();
-    try {
-      await api.post('/zones/', { warehouse: zoneFor.id, name: zone.name, code: zone.code });
-      setZone({ name: '', code: '' });
-      setZoneFor(null);
-      await reload();
-      notifyChange();
-      toast.success('Zona ditambahkan.');
-    } catch (err) {
-      toast.error(errMsg(err));
-    }
-  };
-
-  const removeZone = async (z) => {
-    try {
-      await api.delete(`/zones/${z.id}/`);
-      notifyChange();
-    } catch (err) {
-      toast.error(errMsg(err));
-    }
-  };
-
+  const [deletingPlant, setDeletingPlant] = useState(null);
   const remove = async () => {
     try {
       await api.delete(`/warehouses/${deleting.id}/`);
@@ -272,42 +304,63 @@ function Warehouses() {
     }
   };
 
-  return (
-    <div className="p-5">
-      <div className="mb-4 flex justify-end"><button className="btn-primary" onClick={() => setEditing(null)}><Plus size={16} /> Tambah warehouse</button></div>
-      {loading && <p className="text-sm text-ink-muted">Memuat...</p>}
-      {error && <p className="text-sm text-brand-600">{error}</p>}
-      <div className="grid gap-4 md:grid-cols-2">
-        {results.map((w) => (
-          <div key={w.id} className="rounded-lg border border-ink-line p-4 dark:border-slate-800">
-            <div className="flex items-start justify-between">
-              <div><p className="font-semibold">{w.name} <span className="text-xs font-normal text-ink-muted">({w.code})</span></p><p className="text-sm text-ink-soft dark:text-slate-400">{w.address || '-'}</p></div>
-              <div className="flex gap-1">
-                <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditing(w)} aria-label="Edit"><Pencil size={16} /></button>
-                <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeleting(w)} aria-label="Delete"><Trash2 size={16} /></button>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {w.zones.map((z) => (
-                <span key={z.id} className="inline-flex items-center gap-1 rounded bg-page px-2 py-1 text-xs dark:bg-slate-800">
-                  {z.name}
-                  <button onClick={() => removeZone(z)} className="text-ink-muted hover:text-brand-600" aria-label={`Delete ${z.name}`}>&times;</button>
-                </span>
-              ))}
-              <button className="rounded border border-dashed border-ink-line px-2 py-1 text-xs text-ink-soft hover:bg-page dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800" onClick={() => setZoneFor(w)}>+ Plant</button>
-            </div>
-          </div>
-        ))}
+  const removePlant = async () => {
+    try {
+      await api.delete(`/plants/${deletingPlant.id}/`);
+      toast.success('Plant dihapus.');
+      setDeletingPlant(null);
+      await reload();
+      notifyChange();
+    } catch (e) {
+      toast.error(errMsg(e));
+      setDeletingPlant(null);
+    }
+  };
+
+  const plantColumns = [
+    { key: 'name', header: 'Nama plant' },
+    { key: 'code', header: 'Kode' },
+    { key: 'address', header: 'Alamat', render: (p) => p.address || '-' },
+    { key: 'action', header: 'Action', className: 'text-right', render: (p) => (
+      <div className="flex justify-end gap-1">
+        <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditingPlant(p)} aria-label={`Edit ${p.name}`}><Pencil size={16} /></button>
+        <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeletingPlant(p)} aria-label={`Delete ${p.name}`}><Trash2 size={16} /></button>
       </div>
+    ) },
+  ];
+
+  const warehouseColumns = [
+    { key: 'name', header: 'Nama warehouse' },
+    { key: 'code', header: 'Kode' },
+    { key: 'plant_name', header: 'Plant' },
+    { key: 'action', header: 'Action', className: 'text-right', render: (w) => (
+      <div className="flex justify-end gap-1">
+        <button className="rounded p-1.5 text-ink-muted hover:bg-page dark:hover:bg-slate-800" onClick={() => setEditing(w)} aria-label={`Edit ${w.name}`}><Pencil size={16} /></button>
+        <button className="rounded p-1.5 text-ink-muted hover:bg-page hover:text-brand-600 dark:hover:bg-slate-800" onClick={() => setDeleting(w)} aria-label={`Delete ${w.name}`}><Trash2 size={16} /></button>
+      </div>
+    ) },
+  ];
+
+  return (
+    <div className="space-y-8 p-5">
+      <section>
+        <div className="mb-4 flex items-center justify-between">
+          <div><h3 className="font-semibold">Plant</h3><p className="text-sm text-ink-soft">Kelola pabrik, alamat, dan kode plant.</p></div>
+          <button className="btn-primary" onClick={() => setEditingPlant(null)}><Plus size={16} /> Tambah plant</button>
+        </div>
+        <DataTable columns={plantColumns} rows={plants} loading={plantsLoading} error={plantsError} empty="Belum ada plant." />
+      </section>
+      <section>
+        <div className="mb-4 flex items-center justify-between">
+          <div><h3 className="font-semibold">Warehouse</h3><p className="text-sm text-ink-soft">Setiap warehouse terhubung ke satu plant.</p></div>
+          <button className="btn-primary" onClick={() => setEditing(null)}><Plus size={16} /> Tambah warehouse</button>
+        </div>
+        <DataTable columns={warehouseColumns} rows={warehouses} loading={warehousesLoading} error={warehousesError} empty="Belum ada warehouse." />
+      </section>
       <WarehouseForm open={editing !== undefined} warehouse={editing} onClose={() => setEditing(undefined)} />
-      <Modal open={!!zoneFor} onClose={() => setZoneFor(null)} size="sm" title={`Tambah zona - ${zoneFor?.name}`}
-        footer={<><button className="btn-outline" onClick={() => setZoneFor(null)}>Batal</button><button type="submit" form="zone-form" className="btn-primary">Simpan</button></>}>
-        <form id="zone-form" onSubmit={addZone} className="space-y-4">
-          <FormInput label="Nama zona" required value={zone.name} onChange={(e) => setZone({ ...zone, name: e.target.value })} placeholder="Zone E" />
-          <FormInput label="Kode" required value={zone.code} onChange={(e) => setZone({ ...zone, code: e.target.value })} placeholder="E" />
-        </form>
-      </Modal>
+      <PlantForm open={editingPlant !== undefined} plant={editingPlant} onClose={() => setEditingPlant(undefined)} />
       <ConfirmDialog open={!!deleting} message={`Hapus warehouse ${deleting?.name}? Semua aset, work order, dan stok di dalamnya ikut terhapus.`} onClose={() => setDeleting(null)} onConfirm={remove} />
+      <ConfirmDialog open={!!deletingPlant} message={`Hapus plant ${deletingPlant?.name}? Plant yang masih memiliki warehouse tidak dapat dihapus.`} onClose={() => setDeletingPlant(null)} onConfirm={removePlant} />
     </div>
   );
 }
@@ -766,7 +819,7 @@ export default function Settings() {
   const tabs = [
     { id: 'profile', label: 'Profile' },
     ...(can(user, 'users') ? [{ id: 'users', label: 'Users & roles' }] : []),
-    ...(can(user, 'warehouses') ? [{ id: 'warehouses', label: 'Warehouses' }] : []),
+    ...(can(user, 'warehouses') ? [{ id: 'warehouses', label: 'Warehouses & Plants' }] : []),
     ...(can(user, 'users') ? [{ id: 'stock-rules', label: 'Stock rules' }] : []),
     // { id: 'api', label: 'Koneksi API' },
   ];
@@ -775,7 +828,7 @@ export default function Settings() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-ink-soft dark:text-slate-400">Profil, manajemen user & role, warehouse, stock rules, serta link API.</p>
+        <p className="mt-1 text-sm text-ink-soft dark:text-slate-400">Profil, manajemen user & role, warehouse dan plant, stock rules, serta link API.</p>
       </div>
       <section className="card">
         <div className="flex gap-1 border-b border-ink-line px-4 pt-3 dark:border-slate-800">

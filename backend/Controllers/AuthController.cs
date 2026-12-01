@@ -31,6 +31,7 @@ public class AuthController : ControllerBase
     {
         var user = await _db.Users
             .Include(u => u.Warehouse)
+            .Include(u => u.Plant)
             .FirstOrDefaultAsync(u => u.Username == req.Username);
 
         if (user is null || !user.IsActive)
@@ -79,7 +80,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> GetMe()
     {
         var id = ControllerHelper.GetUserId(User);
-        var user = await _db.Users.Include(u => u.Warehouse).FirstOrDefaultAsync(u => u.Id == id);
+        var user = await _db.Users.Include(u => u.Warehouse).Include(u => u.Plant).FirstOrDefaultAsync(u => u.Id == id);
         if (user is null) return NotFound();
         return Ok(DtoMapper.ToDto(user));
     }
@@ -89,7 +90,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> UpdateMe([FromBody] ProfileUpdateRequest req)
     {
         var id = ControllerHelper.GetUserId(User);
-        var user = await _db.Users.Include(u => u.Warehouse).FirstOrDefaultAsync(u => u.Id == id);
+        var user = await _db.Users.Include(u => u.Warehouse).Include(u => u.Plant).FirstOrDefaultAsync(u => u.Id == id);
         if (user is null) return NotFound();
 
         if (req.FirstName is not null) user.FirstName = req.FirstName;

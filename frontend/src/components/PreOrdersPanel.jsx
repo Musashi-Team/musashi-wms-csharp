@@ -133,7 +133,7 @@ export default function PreOrdersPanel({ compact = false, counts }) {
         <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `${t('quantityPrefix', 'Quantity:')} ${r.quantity}`}</p>
       </div>
     ) }]),
-    { key: 'zone_name', header: t('zone', 'Zone') },
+    { key: 'plant_name', header: t('plant', 'Plant') },
     { key: 'priority', header: t('priority', 'Priority'), render: (r) => <PriorityBadge priority={r.priority} label={priorityLabels[r.priority]} /> },
     { key: 'status', header: t('status', 'Status'), render: (r) => <StatusBadge status={r.status} label={statusLabels[r.status]} /> },
     { key: 'due_date', header: dateHeader, render: (r) => <span className={r.status === 'overdue' ? 'font-medium text-brand-600' : ''}>{formatDueDate(r.due_date, lang)}</span> },

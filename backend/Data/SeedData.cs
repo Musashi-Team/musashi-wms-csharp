@@ -28,9 +28,9 @@ public static class SeedData
             db.AssetCategories.RemoveRange(db.AssetCategories);
             db.Notifications.RemoveRange(db.Notifications);
             db.RefreshTokens.RemoveRange(db.RefreshTokens);
-            db.WarehouseZones.RemoveRange(db.WarehouseZones);
-            db.Warehouses.RemoveRange(db.Warehouses);
             db.Users.RemoveRange(db.Users);
+            db.Warehouses.RemoveRange(db.Warehouses);
+            db.Plants.RemoveRange(db.Plants);
             await db.SaveChangesAsync();
         }
         else if (await db.Users.AnyAsync())
@@ -54,11 +54,16 @@ public static class SeedData
         admin.PasswordHash = hasher.HashPassword(admin, "Admin123!");
         db.Users.Add(admin);
 
+        var cikarang = new Plant { Name = "Cikarang", Code = "6410" };
+        var karawang = new Plant { Name = "Karawang", Code = "6420" };
+        db.Plants.AddRange(cikarang, karawang);
+        await db.SaveChangesAsync();
+
         var warehouse = new Warehouse
         {
             Name = "Main Warehouse",
             Code = "WH-MAIN",
-            Address = "Main Warehouse",
+            PlantId = cikarang.Id,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };

@@ -270,6 +270,8 @@ public static class WorkflowSchemaMigration
                 "MinStock" INTEGER NOT NULL,
                 "NormalStock" INTEGER NOT NULL,
                 "MaxStock" INTEGER NOT NULL,
+                "ReorderLevel" INTEGER NOT NULL DEFAULT 0,
+                "ReorderQuantity" INTEGER NOT NULL DEFAULT 0,
                 "CreatedAt" TEXT NOT NULL,
                 "UpdatedAt" TEXT NOT NULL,
                 "UpdatedById" INTEGER NULL,
@@ -284,6 +286,8 @@ public static class WorkflowSchemaMigration
                   "MinStock" INTEGER NOT NULL,
                   "NormalStock" INTEGER NOT NULL,
                   "MaxStock" INTEGER NOT NULL,
+                  "ReorderLevel" INTEGER NOT NULL DEFAULT 0,
+                  "ReorderQuantity" INTEGER NOT NULL DEFAULT 0,
                   "CreatedAt" TIMESTAMP WITH TIME ZONE NOT NULL,
                   "UpdatedAt" TIMESTAMP WITH TIME ZONE NOT NULL,
                   "UpdatedById" INTEGER NULL,
@@ -292,6 +296,8 @@ public static class WorkflowSchemaMigration
               )
               """;
         await db.Database.ExecuteSqlRawAsync(categoryStockRuleTable);
+        await EnsureColumnAsync(db, "category_stock_rules", "ReorderLevel", "INTEGER NOT NULL DEFAULT 0");
+        await EnsureColumnAsync(db, "category_stock_rules", "ReorderQuantity", "INTEGER NOT NULL DEFAULT 0");
         await db.Database.ExecuteSqlRawAsync("""
             CREATE INDEX IF NOT EXISTS "IX_category_stock_rules_UpdatedById"
             ON "category_stock_rules" ("UpdatedById")

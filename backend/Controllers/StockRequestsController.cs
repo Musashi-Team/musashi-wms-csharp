@@ -33,7 +33,7 @@ public class StockRequestsController(WmsDbContext db, IConfiguration configurati
 
         var requests = await query
             .Include(r => r.Requester)
-            .Include(r => r.Warehouse)
+            .Include(r => r.Warehouse).ThenInclude(w => w.Plant)
             .Include(r => r.ProcessedBy)
             .Include(r => r.Items)
             .Include(r => r.Logs).ThenInclude(l => l.User)
@@ -110,8 +110,8 @@ public class StockRequestsController(WmsDbContext db, IConfiguration configurati
                             columns.RelativeColumn();
                         });
                         AddPdfMetaCell(table, "Warehouse", request.Warehouse.Name);
-                        if (!string.IsNullOrWhiteSpace(request.Warehouse.Address))
-                            AddPdfMetaCell(table, "Lokasi Warehouse", request.Warehouse.Address);
+                        if (!string.IsNullOrWhiteSpace(request.Warehouse.Plant?.Address))
+                            AddPdfMetaCell(table, "Alamat Plant", request.Warehouse.Plant.Address);
                         AddPdfMetaCell(table, "Pemohon", request.Requester.DisplayName);
                         AddPdfMetaCell(table, "Departemen / Lokasi", request.DepartmentOrLocation);
                         AddPdfMetaCell(table, "Tanggal", TimeHelper.ToLocal(request.CreatedAt).ToString("dd MMM yyyy HH:mm"));

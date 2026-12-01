@@ -30,7 +30,7 @@ public class UsersController : ControllerBase
         [FromQuery] string? search,
         [FromQuery] string? ordering)
     {
-        var q = _db.Users.Include(u => u.Warehouse).AsQueryable();
+        var q = _db.Users.Include(u => u.Warehouse).Include(u => u.Plant).AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(role)) q = q.Where(u => u.Role == role);
         if (isActive.HasValue) q = q.Where(u => u.IsActive == isActive.Value);
@@ -62,7 +62,7 @@ public class UsersController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Retrieve(int id)
     {
-        var user = await _db.Users.Include(u => u.Warehouse).FirstOrDefaultAsync(u => u.Id == id);
+        var user = await _db.Users.Include(u => u.Warehouse).Include(u => u.Plant).FirstOrDefaultAsync(u => u.Id == id);
         return user is null ? NotFound() : Ok(DtoMapper.ToDto(user));
     }
 
@@ -79,6 +79,11 @@ public class UsersController : ControllerBase
             return BadRequest(new { password = new[] { "Password minimal 8 karakter." } });
         if (await _db.Users.AnyAsync(u => u.Username == req.Username))
             return BadRequest(new { username = new[] { "Username sudah digunakan." } });
+        var plantId = req.Plant;
+        if (!plantId.HasValue && req.Warehouse.HasValue)
+            plantId = await _db.Warehouses.Where(w => w.Id == req.Warehouse.Value).Select(w => w.PlantId).FirstOrDefaultAsync();
+        var plantError = await ValidatePlantAsync(plantId, req.Warehouse);
+        if (plantError is not null) return plantError;
 
         var user = new User
         {
@@ -89,6 +94,7 @@ public class UsersController : ControllerBase
             Role = req.Role ?? Roles.WarehouseStaff,
             Phone = req.Phone ?? string.Empty,
             WarehouseId = req.Warehouse,
+            PlantId = plantId,
             IsActive = req.IsActive ?? true,
             DateJoined = DateTime.UtcNow
         };
@@ -96,6 +102,7 @@ public class UsersController : ControllerBase
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
         await _db.Entry(user).Reference(u => u.Warehouse).LoadAsync();
+        await _db.Entry(user).Reference(u => u.Plant).LoadAsync();
         return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(user));
     }
 
@@ -103,7 +110,7 @@ public class UsersController : ControllerBase
     [HttpPatch("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] UserWriteRequest req)
     {
-        var user = await _db.Users.Include(u => u.Warehouse).FirstOrDefaultAsync(u => u.Id == id);
+        var user = await _db.Users.Include(u => u.Warehouse).Include(u => u.Plant).FirstOrDefaultAsync(u => u.Id == id);
         if (user is null) return NotFound();
         if (!string.IsNullOrWhiteSpace(req.Role) && !Roles.AllRoles.Contains(req.Role))
             return BadRequest(new { role = new[] { "Role tidak tersedia." } });
@@ -119,7 +126,17 @@ public class UsersController : ControllerBase
         if (req.LastName is not null) user.LastName = req.LastName;
         if (req.Role is not null) user.Role = req.Role;
         if (req.Phone is not null) user.Phone = req.Phone;
-        if (req.Warehouse.HasValue || HttpMethods.IsPut(Request.Method)) user.WarehouseId = req.Warehouse;
+        var plantWasChanged = req.Plant.HasValue && req.Plant.Value != user.PlantId;
+        var warehouseId = req.Warehouse.HasValue || HttpMethods.IsPut(Request.Method) || plantWasChanged
+            ? req.Warehouse
+            : user.WarehouseId;
+        var plantId = req.Plant.HasValue || HttpMethods.IsPut(Request.Method) || req.Warehouse.HasValue ? req.Plant : user.PlantId;
+        if (!plantId.HasValue && warehouseId.HasValue)
+            plantId = await _db.Warehouses.Where(w => w.Id == warehouseId.Value).Select(w => w.PlantId).FirstOrDefaultAsync();
+        var plantError = await ValidatePlantAsync(plantId, warehouseId);
+        if (plantError is not null) return plantError;
+        if (req.Warehouse.HasValue || HttpMethods.IsPut(Request.Method) || plantWasChanged) user.WarehouseId = warehouseId;
+        if (req.Plant.HasValue || HttpMethods.IsPut(Request.Method) || req.Warehouse.HasValue) user.PlantId = plantId;
         if (req.IsActive.HasValue) user.IsActive = req.IsActive.Value;
         if (!string.IsNullOrEmpty(req.Password))
         {
@@ -130,7 +147,28 @@ public class UsersController : ControllerBase
 
         await _db.SaveChangesAsync();
         await _db.Entry(user).Reference(u => u.Warehouse).LoadAsync();
+        await _db.Entry(user).Reference(u => u.Plant).LoadAsync();
         return Ok(DtoMapper.ToDto(user));
+    }
+
+    private async Task<IActionResult?> ValidatePlantAsync(int? plantId, int? warehouseId)
+    {
+        if (plantId.HasValue && !await _db.Plants.AnyAsync(p => p.Id == plantId.Value))
+            return BadRequest(new { plant = new[] { "Plant tidak ditemukan." } });
+
+        if (warehouseId.HasValue)
+        {
+            var warehouse = await _db.Warehouses
+                .Where(w => w.Id == warehouseId.Value)
+                .Select(w => new { w.PlantId })
+                .FirstOrDefaultAsync();
+            if (warehouse is null)
+                return BadRequest(new { warehouse = new[] { "Warehouse tidak ditemukan." } });
+            if (plantId.HasValue && warehouse.PlantId != plantId)
+                return BadRequest(new { plant = new[] { "Plant harus sesuai dengan plant warehouse yang dipilih." } });
+        }
+
+        return null;
     }
 
     [HttpDelete("{id:int}")]

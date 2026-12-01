@@ -81,9 +81,10 @@ public class PurchaseOrderDocumentService(IConfiguration configuration, IHostEnv
                         AddInfoCell(table, "PO Number", request.RequestNumber);
                         AddInfoCell(table, "Order Date", FormatDate(request.CreatedAt));
                         AddInfoCell(table, "Reference SPB", request.StockRequest?.RequestNumber ?? "Stock Reorder");
-                        var deliveryLocation = string.IsNullOrWhiteSpace(request.Warehouse.Address)
+                        var plantAddress = request.Warehouse.Plant?.Address;
+                        var deliveryLocation = string.IsNullOrWhiteSpace(plantAddress)
                             ? request.Warehouse.Name
-                            : $"{request.Warehouse.Name}\n{request.Warehouse.Address}";
+                            : $"{request.Warehouse.Name}\n{plantAddress}";
                         AddInfoCell(table, "Warehouse / Delivery Location", deliveryLocation);
                         AddInfoCell(table, "Requested By", request.RequestedBy.DisplayName);
                         AddInfoCell(table, "Approved By", request.ApprovedByName);

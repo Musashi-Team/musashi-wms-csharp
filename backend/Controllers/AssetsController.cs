@@ -106,21 +106,20 @@ public class AssetsController : ControllerBase
         [FromQuery] string? condition,
         [FromQuery] int? category,
         [FromQuery] int? warehouse,
-        [FromQuery] int? zone,
+        [FromQuery] int? plant,
         [FromQuery] string? search,
         [FromQuery] string? ordering)
     {
         var q = _db.Assets
             .Include(a => a.Category)
-            .Include(a => a.Warehouse)
-            .Include(a => a.Zone)
+            .Include(a => a.Warehouse).ThenInclude(w => w.Plant)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(a => a.Status == status);
         if (!string.IsNullOrWhiteSpace(condition)) q = q.Where(a => a.Condition == condition);
         if (category.HasValue) q = q.Where(a => a.CategoryId == category.Value);
         if (warehouse.HasValue) q = q.Where(a => a.WarehouseId == warehouse.Value);
-        if (zone.HasValue) q = q.Where(a => a.ZoneId == zone.Value);
+        if (plant.HasValue) q = q.Where(a => a.Warehouse.PlantId == plant.Value);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
@@ -151,7 +150,7 @@ public class AssetsController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Retrieve(int id)
     {
-        var a = await _db.Assets.Include(x => x.Category).Include(x => x.Warehouse).Include(x => x.Zone).FirstOrDefaultAsync(x => x.Id == id);
+        var a = await _db.Assets.Include(x => x.Category).Include(x => x.Warehouse).ThenInclude(w => w.Plant).FirstOrDefaultAsync(x => x.Id == id);
         return a is null ? NotFound() : Ok(DtoMapper.ToDynamicAssetDict(a, Request));
     }
 
@@ -192,14 +191,6 @@ public class AssetsController : ControllerBase
         if (!fields.TryGetValue("warehouse", out var whRaw) || !int.TryParse(whRaw, out var whId))
             return BadRequest(new { warehouse = new[] { "Warehouse wajib diisi." } });
 
-        var zoneId = fields.TryGetValue("zone", out var zRaw) ? ParseNullableInt(zRaw) : null;
-        if (zoneId.HasValue)
-        {
-            var z = await _db.WarehouseZones.FindAsync(zoneId.Value);
-            if (z is null || z.WarehouseId != whId)
-                return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
-        }
-
         var lastId = await _db.Assets.OrderByDescending(a => a.Id).Select(a => a.Id).FirstOrDefaultAsync();
         var num = lastId + 1;
         while (await _db.Assets.AnyAsync(a => a.AssetId == $"AST-{num:D4}")) num++;
@@ -215,7 +206,6 @@ public class AssetsController : ControllerBase
             CategoryId = fields.TryGetValue("category", out var cRaw) ? ParseNullableInt(cRaw) : null,
             SerialNumber = fields.GetValueOrDefault("serial_number") ?? string.Empty,
             WarehouseId = whId,
-            ZoneId = zoneId,
             LocationDetail = fields.GetValueOrDefault("location_detail") ?? string.Empty,
             PurchaseDate = fields.TryGetValue("purchase_date", out var pdRaw) && DateOnly.TryParse(pdRaw, out var pd) ? pd : null,
             Condition = fields.GetValueOrDefault("condition") is { Length: > 0 } cond ? cond : "good",
@@ -229,8 +219,7 @@ public class AssetsController : ControllerBase
         _db.Assets.Add(asset);
         await _db.SaveChangesAsync();
         await _db.Entry(asset).Reference(a => a.Category).LoadAsync();
-        await _db.Entry(asset).Reference(a => a.Warehouse).LoadAsync();
-        await _db.Entry(asset).Reference(a => a.Zone).LoadAsync();
+        await _db.Entry(asset).Reference(a => a.Warehouse).Query().Include(w => w.Plant).LoadAsync();
         return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDynamicAssetDict(asset, Request));
     }
 
@@ -238,25 +227,16 @@ public class AssetsController : ControllerBase
     [HttpPatch("{id:int}")]
     public async Task<IActionResult> Update(int id)
     {
-        var asset = await _db.Assets.Include(a => a.Category).Include(a => a.Warehouse).Include(a => a.Zone).FirstOrDefaultAsync(a => a.Id == id);
+        var asset = await _db.Assets.Include(a => a.Category).Include(a => a.Warehouse).ThenInclude(w => w.Plant).FirstOrDefaultAsync(a => a.Id == id);
         if (asset is null) return NotFound();
 
         var (fields, photo) = await ParseBodyAsync();
 
         var whId = fields.TryGetValue("warehouse", out var whRaw) && int.TryParse(whRaw, out var parsedWh) ? parsedWh : asset.WarehouseId;
-        var zoneId = fields.TryGetValue("zone", out var zRaw) ? ParseNullableInt(zRaw) : asset.ZoneId;
-        if (zoneId.HasValue)
-        {
-            var z = await _db.WarehouseZones.FindAsync(zoneId.Value);
-            if (z is null || z.WarehouseId != whId)
-                return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
-        }
-
         if (fields.TryGetValue("name", out var name) && !string.IsNullOrWhiteSpace(name)) asset.Name = name.Trim();
         if (fields.TryGetValue("category", out var cRaw)) asset.CategoryId = ParseNullableInt(cRaw);
         if (fields.TryGetValue("serial_number", out var sn)) asset.SerialNumber = sn ?? string.Empty;
         asset.WarehouseId = whId;
-        asset.ZoneId = zoneId;
         if (fields.TryGetValue("location_detail", out var ld)) asset.LocationDetail = ld ?? string.Empty;
         if (fields.TryGetValue("purchase_date", out var pdRaw)) asset.PurchaseDate = DateOnly.TryParse(pdRaw, out var pd) ? pd : null;
         if (fields.TryGetValue("condition", out var cond) && !string.IsNullOrWhiteSpace(cond)) asset.Condition = cond;
@@ -289,8 +269,7 @@ public class AssetsController : ControllerBase
         asset.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await _db.Entry(asset).Reference(a => a.Category).LoadAsync();
-        await _db.Entry(asset).Reference(a => a.Warehouse).LoadAsync();
-        await _db.Entry(asset).Reference(a => a.Zone).LoadAsync();
+        await _db.Entry(asset).Reference(a => a.Warehouse).Query().Include(w => w.Plant).LoadAsync();
         return Ok(DtoMapper.ToDynamicAssetDict(asset, Request));
     }
 

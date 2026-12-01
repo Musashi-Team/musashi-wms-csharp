@@ -19,6 +19,8 @@ public static class DtoMapper
         Phone = u.Phone,
         Warehouse = u.WarehouseId,
         WarehouseName = u.Warehouse?.Name,
+        Plant = u.PlantId,
+        PlantName = u.Plant?.Name,
         IsActive = u.IsActive,
         DateJoined = u.DateJoined
     };
@@ -38,14 +40,12 @@ public static class DtoMapper
         TargetUrl = n.TargetUrl
     };
 
-    public static ZoneDto ToDto(WarehouseZone z) => new()
+    public static PlantDto ToDto(Plant p) => new()
     {
-        Id = z.Id,
-        Warehouse = z.WarehouseId,
-        WarehouseName = z.Warehouse?.Name ?? string.Empty,
-        Name = z.Name,
-        Code = z.Code,
-        Description = z.Description
+        Id = p.Id,
+        Name = p.Name,
+        Code = p.Code,
+        Address = p.Address
     };
 
     public static WarehouseDto ToDto(Warehouse w) => new()
@@ -53,17 +53,9 @@ public static class DtoMapper
         Id = w.Id,
         Name = w.Name,
         Code = w.Code,
-        Address = w.Address,
+        Plant = w.PlantId,
+        PlantName = w.Plant?.Name,
         IsActive = w.IsActive,
-        Zones = w.Zones.OrderBy(z => z.Name).Select(z => new ZoneDto
-        {
-            Id = z.Id,
-            Warehouse = z.WarehouseId,
-            WarehouseName = w.Name,
-            Name = z.Name,
-            Code = z.Code,
-            Description = z.Description
-        }).ToList(),
         CreatedAt = w.CreatedAt
     };
 
@@ -77,8 +69,8 @@ public static class DtoMapper
         SerialNumber = a.SerialNumber,
         Warehouse = a.WarehouseId,
         WarehouseName = a.Warehouse?.Name ?? string.Empty,
-        Zone = a.ZoneId,
-        ZoneName = a.Zone?.Name,
+        Plant = a.Warehouse.PlantId,
+        PlantName = a.Warehouse.Plant?.Name,
         LocationDetail = a.LocationDetail,
         PurchaseDate = a.PurchaseDate,
         Condition = a.Condition,
@@ -121,8 +113,8 @@ public static class DtoMapper
                     dict["name"] = a.Name;
                     dict["warehouse"] = a.WarehouseId;
                     dict["warehouse_name"] = a.Warehouse?.Name ?? string.Empty;
-                    dict["zone"] = a.ZoneId;
-                    dict["zone_name"] = a.Zone?.Name;
+                    dict["plant"] = a.Warehouse.PlantId;
+                    dict["plant_name"] = a.Warehouse.Plant?.Name;
                     return dict;
                 }
             }
@@ -141,8 +133,8 @@ public static class DtoMapper
         dict["serial_number"] = dto.SerialNumber;
         dict["warehouse"] = dto.Warehouse;
         dict["warehouse_name"] = dto.WarehouseName;
-        dict["zone"] = dto.Zone;
-        dict["zone_name"] = dto.ZoneName;
+        dict["plant"] = dto.Plant;
+        dict["plant_name"] = dto.PlantName;
         dict["location_detail"] = dto.LocationDetail;
         dict["purchase_date"] = dto.PurchaseDate;
         dict["condition"] = dto.Condition;
@@ -165,8 +157,8 @@ public static class DtoMapper
         Unit = i.Unit,
         Warehouse = i.WarehouseId,
         WarehouseName = i.Warehouse?.Name ?? string.Empty,
-        Zone = i.ZoneId,
-        ZoneName = i.Zone?.Name,
+        Plant = i.Warehouse.PlantId,
+        PlantName = i.Warehouse.Plant?.Name,
         Quantity = i.Quantity,
         StockRuleEnabled = i.StockRuleEnabled,
         MinStock = i.MinStock,
@@ -273,8 +265,8 @@ public static class DtoMapper
         SupplierEmailSentAt = w.SupplierEmailSentAt,
         Warehouse = w.WarehouseId,
         WarehouseName = w.Warehouse?.Name ?? string.Empty,
-        Zone = w.ZoneId,
-        ZoneName = w.Zone?.Name,
+        Plant = w.Warehouse.PlantId,
+        PlantName = w.Warehouse.Plant?.Name,
         WoType = w.WoType,
         Priority = w.Priority,
         Status = w.Status,

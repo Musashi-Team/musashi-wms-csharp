@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { BarChart3, Box, Building2, CalendarClock, CheckSquare, ChevronDown, ClipboardList, Factory, HelpCircle, LayoutDashboard, Package, Settings, ShoppingCart, Wrench, X } from 'lucide-react';
 import Logo from './Logo';
@@ -6,8 +5,6 @@ import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
 import { useLanguage } from '../context/LanguageContext';
 import { can } from '../utils/permissions';
-
-const PLANT_STORAGE_KEY = 'musashi_selected_plant_v1';
 
 function Item({ item, badge, onNavigate }) {
   const Icon = item.icon;
@@ -35,56 +32,25 @@ function Item({ item, badge, onNavigate }) {
 
 export default function Sidebar({ open, onClose, activePreOrders }) {
   const { user } = useAuth();
-  const { warehouses, warehouseId, current, select } = useFacility();
+  const { plants, plantId, currentPlant, warehouses, warehouseId, current, select, selectPlant } = useFacility();
   const { t } = useLanguage();
-  const [plantId, setPlantId] = useState(() => {
-    try {
-      return localStorage.getItem(PLANT_STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
-
-  const plants = Array.isArray(current?.zones) ? current.zones : [];
-  const selectedPlant = plants.find((p) => String(p.id) === String(plantId)) || null;
-
-  useEffect(() => {
-    if (!plantId) return;
-    const exists = plants.some((p) => String(p.id) === String(plantId));
-    if (!exists) {
-      setPlantId('');
-      try {
-        localStorage.removeItem(PLANT_STORAGE_KEY);
-      } catch {
-        /* abaikan error penyimpanan lokal */
-      }
-      window.dispatchEvent(new CustomEvent('wms:plant-changed', { detail: { plantId: '', plant: null, warehouseId } }));
-    }
-  }, [warehouseId, plants, plantId]);
+  const availableWarehouses = plantId
+    ? warehouses.filter((w) => String(w.plant) === String(plantId))
+    : warehouses;
 
   const handleWarehouseChange = (nextWarehouseId) => {
-    setPlantId('');
-    try {
-      localStorage.removeItem(PLANT_STORAGE_KEY);
-    } catch {
-      /* abaikan error penyimpanan lokal */
-    }
-    select(nextWarehouseId);
-    window.dispatchEvent(new CustomEvent('wms:plant-changed', { detail: { plantId: '', plant: null, warehouseId: nextWarehouseId } }));
+    const warehouse = select(nextWarehouseId);
+    const nextPlantId = String(warehouse?.plant || '');
+    const plant = plants.find((p) => String(p.id) === nextPlantId) || null;
+    window.dispatchEvent(new CustomEvent('wms:plant-changed', { detail: { plantId: nextPlantId, plant, warehouseId: nextWarehouseId } }));
   };
 
   const handlePlantChange = (nextPlantId) => {
-    setPlantId(nextPlantId);
+    const warehouse = selectPlant(nextPlantId);
     const matched = plants.find((p) => String(p.id) === String(nextPlantId)) || null;
-    try {
-      if (nextPlantId) localStorage.setItem(PLANT_STORAGE_KEY, String(nextPlantId));
-      else localStorage.removeItem(PLANT_STORAGE_KEY);
-    } catch {
-      /* abaikan error penyimpanan lokal */
-    }
     window.dispatchEvent(
       new CustomEvent('wms:plant-changed', {
-        detail: { plantId: nextPlantId, plant: matched, warehouseId },
+        detail: { plantId: nextPlantId, plant: matched, warehouseId: warehouse?.id ? String(warehouse.id) : '' },
       })
     );
   };
@@ -143,6 +109,30 @@ export default function Sidebar({ open, onClose, activePreOrders }) {
         </nav>
 
         <div className="m-2.5 space-y-2 rounded-lg bg-page p-2.5">
+          <div className="border-b border-ink-line pb-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{t('plantFilter', 'Plant')}</p>
+            <div className="mt-1 flex items-center gap-2 text-xs font-medium text-ink-soft">
+              <Factory size={14} className="text-ink-muted shrink-0" />
+              <span className="truncate">{currentPlant ? currentPlant.name : t('allPlants', 'All plants')}</span>
+            </div>
+            <div className="relative mt-1">
+              <select
+                className="w-full appearance-none rounded-md border border-ink-line bg-card py-1 pl-2 pr-7 text-xs text-ink-soft focus:outline-none focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900/40"
+                value={plantId}
+                onChange={(e) => handlePlantChange(e.target.value)}
+                aria-label={t('selectPlant', 'Select plant')}
+              >
+                <option value="">{t('allPlants', 'All plants')}</option>
+                {plants.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} {p.code ? `(${p.code})` : ''}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted" />
+            </div>
+          </div>
+
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{t('currentFacility', 'Current facility')}</p>
             <div className="mt-1 flex items-center gap-2 text-xs font-semibold text-ink">
@@ -156,33 +146,9 @@ export default function Sidebar({ open, onClose, activePreOrders }) {
                 onChange={(e) => handleWarehouseChange(e.target.value)}
                 aria-label={t('selectWarehouse', 'Select warehouse')}
               >
-                {warehouses.map((w) => (
+                {availableWarehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name} ({w.code})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted" />
-            </div>
-          </div>
-
-          <div className="border-t border-ink-line pt-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{t('plantFilter', 'Plant')}</p>
-            <div className="mt-1 flex items-center gap-2 text-xs font-medium text-ink-soft">
-              <Factory size={14} className="text-ink-muted shrink-0" />
-              <span className="truncate">{selectedPlant ? selectedPlant.name : t('allPlants', 'All plants')}</span>
-            </div>
-            <div className="relative mt-1">
-              <select
-                className="w-full appearance-none rounded-md border border-ink-line bg-card py-1 pl-2 pr-7 text-xs text-ink-soft focus:outline-none focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-900/40"
-                value={plantId}
-                onChange={(e) => handlePlantChange(e.target.value)}
-                aria-label={t('selectPlant', 'Select plant')}
-              >
-                <option value="">{t('allPlants', 'All plants')}</option>
-                {plants.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} {p.code ? `(${p.code})` : ''}
                   </option>
                 ))}
               </select>

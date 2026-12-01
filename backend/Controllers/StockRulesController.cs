@@ -40,7 +40,9 @@ public class StockRulesController(WmsDbContext db) : ControllerBase
                 ItemCount = category.ItemCount,
                 MinStock = rule?.MinStock,
                 NormalStock = rule?.NormalStock,
-                MaxStock = rule?.MaxStock
+                MaxStock = rule?.MaxStock,
+                ReorderLevel = rule?.ReorderLevel,
+                ReorderQuantity = rule?.ReorderQuantity
             };
         }));
     }
@@ -96,8 +98,10 @@ public class StockRulesController(WmsDbContext db) : ControllerBase
         if (selected.Error is not null)
             return BadRequest(new { categories = selected.Error });
         if (body.MinStock < 0 || body.NormalStock < 0 || body.MaxStock < 0
-            || body.MinStock > body.NormalStock || body.NormalStock > body.MaxStock)
-            return BadRequest(new { stock_rules = "Aturan harus memenuhi 0 <= Minimum Stock <= Normal Stock <= Maximum Stock." });
+            || body.ReorderLevel < 0 || body.ReorderQuantity < 0
+            || body.MinStock > body.NormalStock || body.NormalStock > body.MaxStock
+            || body.ReorderLevel < body.MinStock)
+            return BadRequest(new { stock_rules = "Aturan harus memenuhi 0 <= Minimum Stock <= Reorder Level dan Minimum Stock <= Normal Stock <= Maximum Stock." });
 
         await using var tx = await db.Database.BeginTransactionAsync();
         var items = await db.InventoryItems
@@ -129,6 +133,8 @@ public class StockRulesController(WmsDbContext db) : ControllerBase
             policy.MinStock = body.MinStock;
             policy.NormalStock = body.NormalStock;
             policy.MaxStock = body.MaxStock;
+            policy.ReorderLevel = body.ReorderLevel;
+            policy.ReorderQuantity = body.ReorderQuantity;
             policy.UpdatedAt = now;
             policy.UpdatedById = user.Id;
 
@@ -152,8 +158,8 @@ public class StockRulesController(WmsDbContext db) : ControllerBase
                     NewMinStock = body.MinStock,
                     NewNormalStock = body.NormalStock,
                     NewMaxStock = body.MaxStock,
-                    NewReorderLevel = item.ReorderLevel,
-                    NewReorderQuantity = item.ReorderQuantity,
+                    NewReorderLevel = body.ReorderLevel,
+                    NewReorderQuantity = body.ReorderQuantity,
                     CreatedAt = now
                 });
                 CategoryStockRuleHelper.Apply(item, policy);
@@ -200,7 +206,7 @@ public class StockRulesController(WmsDbContext db) : ControllerBase
         else if (user.Role != Roles.SuperAdmin)
             return Forbid();
 
-        var query = db.InventoryItems.Include(i => i.Warehouse).Include(i => i.Zone).AsQueryable();
+        var query = db.InventoryItems.Include(i => i.Warehouse).ThenInclude(w => w.Plant).AsQueryable();
         if (warehouse.HasValue) query = query.Where(i => i.WarehouseId == warehouse.Value);
         return Ok(await PaginationHelper.PaginateAsync(
             query.OrderBy(i => i.Name).Select(i => DtoMapper.ToDto(i)), Request));

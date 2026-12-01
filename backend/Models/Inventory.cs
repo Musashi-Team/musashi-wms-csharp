@@ -23,9 +23,6 @@ public class InventoryItem
     public int WarehouseId { get; set; }
     public Warehouse Warehouse { get; set; } = null!;
 
-    public int? ZoneId { get; set; }
-    public WarehouseZone? Zone { get; set; }
-
     public int Quantity { get; set; } = 0;
     public bool StockRuleEnabled { get; set; } = true;
     public int MinStock { get; set; } = 0;
@@ -65,6 +62,8 @@ public class CategoryStockRule
     public int MinStock { get; set; }
     public int NormalStock { get; set; }
     public int MaxStock { get; set; }
+    public int ReorderLevel { get; set; }
+    public int ReorderQuantity { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public int? UpdatedById { get; set; }

@@ -256,7 +256,6 @@ public class MaintenancePlansController : ControllerBase
             Description = plan.Description,
             AssetId = plan.AssetId,
             WarehouseId = plan.WarehouseId,
-            ZoneId = plan.Asset?.ZoneId,
             WoType = plan.PlanType,
             Priority = plan.Priority,
             Status = "scheduled",

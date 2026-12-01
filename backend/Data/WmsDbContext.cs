@@ -11,7 +11,7 @@ public class WmsDbContext : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
-    public DbSet<WarehouseZone> WarehouseZones => Set<WarehouseZone>();
+    public DbSet<Plant> Plants => Set<Plant>();
     public DbSet<AssetCategory> AssetCategories => Set<AssetCategory>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
@@ -40,6 +40,7 @@ public class WmsDbContext : DbContext
         {
             e.HasIndex(u => u.Username).IsUnique();
             e.HasOne(u => u.Warehouse).WithMany(w => w.Users).HasForeignKey(u => u.WarehouseId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(u => u.Plant).WithMany(p => p.Users).HasForeignKey(u => u.PlantId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Notification>(e =>
@@ -57,12 +58,12 @@ public class WmsDbContext : DbContext
         modelBuilder.Entity<Warehouse>(e =>
         {
             e.HasIndex(w => w.Code).IsUnique();
+            e.HasOne(w => w.Plant).WithMany(p => p.Warehouses).HasForeignKey(w => w.PlantId).OnDelete(DeleteBehavior.Restrict);
         });
 
-        modelBuilder.Entity<WarehouseZone>(e =>
+        modelBuilder.Entity<Plant>(e =>
         {
-            e.HasIndex(z => new { z.WarehouseId, z.Code }).IsUnique();
-            e.HasOne(z => z.Warehouse).WithMany(w => w.Zones).HasForeignKey(z => z.WarehouseId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => p.Code).IsUnique();
         });
 
         modelBuilder.Entity<AssetCategory>(e =>
@@ -75,14 +76,12 @@ public class WmsDbContext : DbContext
             e.HasIndex(a => a.AssetId).IsUnique();
             e.HasOne(a => a.Category).WithMany(c => c.Assets).HasForeignKey(a => a.CategoryId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(a => a.Warehouse).WithMany(w => w.Assets).HasForeignKey(a => a.WarehouseId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(a => a.Zone).WithMany(z => z.Assets).HasForeignKey(a => a.ZoneId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<InventoryItem>(e =>
         {
             e.HasIndex(i => i.Sku).IsUnique();
             e.HasOne(i => i.Warehouse).WithMany(w => w.InventoryItems).HasForeignKey(i => i.WarehouseId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(i => i.Zone).WithMany(z => z.InventoryItems).HasForeignKey(i => i.ZoneId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<StockRuleAudit>(e =>
@@ -125,7 +124,6 @@ public class WmsDbContext : DbContext
             e.HasOne(w => w.Asset).WithMany(a => a.WorkOrders).HasForeignKey(w => w.AssetId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(w => w.InventoryItem).WithMany().HasForeignKey(w => w.InventoryItemId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(w => w.Warehouse).WithMany(wh => wh.WorkOrders).HasForeignKey(w => w.WarehouseId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(w => w.Zone).WithMany().HasForeignKey(w => w.ZoneId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(w => w.AssignedTo).WithMany().HasForeignKey(w => w.AssignedToId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(w => w.CreatedBy).WithMany().HasForeignKey(w => w.CreatedById).OnDelete(DeleteBehavior.SetNull);
         });

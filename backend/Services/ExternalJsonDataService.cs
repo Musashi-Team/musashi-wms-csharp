@@ -98,30 +98,22 @@ public class ExternalJsonDataService
             .FirstOrDefaultAsync();
         if (warehouse is null)
         {
+            var plant = await db.Plants.OrderBy(item => item.Id).FirstOrDefaultAsync();
+            if (plant is null)
+            {
+                plant = new Plant { Name = "Cikarang", Code = "6410" };
+                db.Plants.Add(plant);
+                await db.SaveChangesAsync();
+            }
             warehouse = new Warehouse
             {
                 Name = "Main Warehouse",
                 Code = "WH-MAIN",
-                Address = "Main Warehouse",
+                PlantId = plant.Id,
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow
             };
             db.Warehouses.Add(warehouse);
-            await db.SaveChangesAsync();
-        }
-
-        var zone = await db.WarehouseZones
-            .FirstOrDefaultAsync(item => item.WarehouseId == warehouse.Id && item.Code == "ZN-A");
-        if (zone is null)
-        {
-            zone = new WarehouseZone
-            {
-                WarehouseId = warehouse.Id,
-                Name = "Zone A",
-                Code = "ZN-A",
-                Description = "General Storage Zone"
-            };
-            db.WarehouseZones.Add(zone);
             await db.SaveChangesAsync();
         }
 
@@ -168,7 +160,6 @@ public class ExternalJsonDataService
             db.InventoryItems.Add(new InventoryItem
             {
                 WarehouseId = warehouse.Id,
-                ZoneId = zone.Id,
                 Sku = sku,
                 Name = name,
                 Category = category ?? string.Empty,

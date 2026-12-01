@@ -19,15 +19,15 @@ public class InventoryItemsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(
         [FromQuery] int? warehouse,
-        [FromQuery] int? zone,
+        [FromQuery] int? plant,
         [FromQuery] string? category,
         [FromQuery(Name = "low_stock")] bool? lowStock,
         [FromQuery] string? search,
         [FromQuery] string? ordering)
     {
-        var q = _db.InventoryItems.Include(i => i.Warehouse).Include(i => i.Zone).AsQueryable();
+        var q = _db.InventoryItems.Include(i => i.Warehouse).ThenInclude(w => w.Plant).AsQueryable();
         if (warehouse.HasValue) q = q.Where(i => i.WarehouseId == warehouse.Value);
-        if (zone.HasValue) q = q.Where(i => i.ZoneId == zone.Value);
+        if (plant.HasValue) q = q.Where(i => i.Warehouse.PlantId == plant.Value);
         if (!string.IsNullOrWhiteSpace(category)) q = q.Where(i => i.Category == category);
         if (lowStock == true) q = q.Where(i => i.Quantity <= i.ReorderLevel);
         if (!string.IsNullOrWhiteSpace(search))
@@ -57,7 +57,7 @@ public class InventoryItemsController : ControllerBase
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Retrieve(int id)
     {
-        var item = await _db.InventoryItems.Include(i => i.Warehouse).Include(i => i.Zone).FirstOrDefaultAsync(i => i.Id == id);
+        var item = await _db.InventoryItems.Include(i => i.Warehouse).ThenInclude(w => w.Plant).FirstOrDefaultAsync(i => i.Id == id);
         return item is null ? NotFound() : Ok(DtoMapper.ToDto(item));
     }
 
@@ -77,13 +77,6 @@ public class InventoryItemsController : ControllerBase
         if (reorderLevel > 0 && reorderLevel < minStock)
             return BadRequest(new { reorder_level = "Re-order level tidak boleh di bawah minimum stock." });
 
-        if (req.Zone.HasValue)
-        {
-            var z = await _db.WarehouseZones.FindAsync(req.Zone.Value);
-            if (z is null || z.WarehouseId != req.Warehouse.Value)
-                return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
-        }
-
         var lastId = await _db.InventoryItems.OrderByDescending(i => i.Id).Select(i => i.Id).FirstOrDefaultAsync();
         var num = lastId + 1;
         while (await _db.InventoryItems.AnyAsync(i => i.Sku == $"SKU-{num:D4}")) num++;
@@ -95,7 +88,6 @@ public class InventoryItemsController : ControllerBase
             Category = req.Category ?? string.Empty,
             Unit = string.IsNullOrWhiteSpace(req.Unit) ? "pcs" : req.Unit.Trim(),
             WarehouseId = req.Warehouse.Value,
-            ZoneId = req.Zone,
             Quantity = req.Quantity ?? 0,
             StockRuleEnabled = req.StockRuleEnabled ?? true,
             MinStock = minStock,
@@ -110,8 +102,7 @@ public class InventoryItemsController : ControllerBase
         if (categoryRule is not null) CategoryStockRuleHelper.Apply(item, categoryRule);
         _db.InventoryItems.Add(item);
         await _db.SaveChangesAsync();
-        await _db.Entry(item).Reference(i => i.Warehouse).LoadAsync();
-        await _db.Entry(item).Reference(i => i.Zone).LoadAsync();
+        await _db.Entry(item).Reference(i => i.Warehouse).Query().Include(w => w.Plant).LoadAsync();
         return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(item));
     }
 
@@ -119,7 +110,7 @@ public class InventoryItemsController : ControllerBase
     [HttpPatch("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] InventoryItemWriteRequest req)
     {
-        var item = await _db.InventoryItems.Include(i => i.Warehouse).Include(i => i.Zone).FirstOrDefaultAsync(i => i.Id == id);
+        var item = await _db.InventoryItems.Include(i => i.Warehouse).ThenInclude(w => w.Plant).FirstOrDefaultAsync(i => i.Id == id);
         if (item is null) return NotFound();
 
         var category = req.Category ?? item.Category;
@@ -134,19 +125,10 @@ public class InventoryItemsController : ControllerBase
             return BadRequest(new { reorder_level = "Re-order level tidak boleh di bawah minimum stock." });
 
         var whId = req.Warehouse ?? item.WarehouseId;
-        var zoneId = req.Zone.HasValue || HttpMethods.IsPut(Request.Method) ? req.Zone : item.ZoneId;
-        if (zoneId.HasValue)
-        {
-            var z = await _db.WarehouseZones.FindAsync(zoneId.Value);
-            if (z is null || z.WarehouseId != whId)
-                return BadRequest(new { zone = "Zona bukan bagian dari warehouse yang dipilih." });
-        }
-
         if (req.Name is not null) item.Name = req.Name.Trim();
         if (req.Category is not null) item.Category = req.Category;
         if (req.Unit is not null) item.Unit = req.Unit;
         item.WarehouseId = whId;
-        item.ZoneId = zoneId;
         if (req.Quantity.HasValue) item.Quantity = req.Quantity.Value;
         if (req.StockRuleEnabled.HasValue) item.StockRuleEnabled = req.StockRuleEnabled.Value;
         item.MinStock = minStock;
@@ -159,8 +141,7 @@ public class InventoryItemsController : ControllerBase
         item.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
-        await _db.Entry(item).Reference(i => i.Warehouse).LoadAsync();
-        await _db.Entry(item).Reference(i => i.Zone).LoadAsync();
+        await _db.Entry(item).Reference(i => i.Warehouse).Query().Include(w => w.Plant).LoadAsync();
         return Ok(DtoMapper.ToDto(item));
     }
 

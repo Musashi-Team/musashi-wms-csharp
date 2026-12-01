@@ -329,9 +329,19 @@ export default function Dashboard() {
       return byStockRule((item) => Number(item.max_stock) > 0 && Number(item.quantity) > Number(item.max_stock),
         (item) => `Maks ${item.max_stock} · kelebihan ${Number(item.quantity) - Number(item.max_stock)}`);
     }
-    if (selectedDetail === 'reorder' || selectedDetail === 'reorder_qty') {
-      return byStockRule((item) => Number(item.reorder_level) > 0 && Number(item.quantity) <= Number(item.reorder_level),
-        (item) => `Level ${item.reorder_level} · pesan ${item.reorder_quantity || Math.max(0, Number(item.normal_stock) - Number(item.quantity))}`);
+    if (selectedDetail === 'reorder') {
+      return byStockRule((item) => Number(item.reorder_level) > 0
+        && Number(item.quantity) <= Number(item.reorder_level), (item) =>
+        `${t('reorderLevelTitle')}: ${item.reorder_level} · ${t('reorderNeeded')}`);
+    }
+    if (selectedDetail === 'reorder_qty') {
+      return byStockRule((item) => Number(item.reorder_level) > 0
+        && Number(item.quantity) <= Number(item.reorder_level), (item) => {
+        const reorderQuantity = Number(item.reorder_quantity) > 0
+          ? Number(item.reorder_quantity)
+          : Math.max(0, Number(item.normal_stock) - Number(item.quantity));
+        return `${t('reorderQtyTitle')}: ${reorderQuantity} · ${t('reorderNeeded')}`;
+      });
     }
     if (selectedDetail === 'lead_time') {
       const configured = items.filter((item) => Number(item.lead_time_days ?? item.lead_time) > 0);
@@ -394,6 +404,7 @@ export default function Dashboard() {
     lead_time: t('averageItemLeadTime', 'Average Item Lead Time'),
     oldest: t('oldestStockAge', 'Oldest Stock Age'),
   }[selectedDetail];
+  const isReorderDetail = selectedDetail === 'reorder' || selectedDetail === 'reorder_qty';
   const visibleDetailRows = detailRows.slice((detailPage - 1) * 10, detailPage * 10);
   const openDetails = (type) => {
     setSelectedDetail(type);
@@ -533,7 +544,7 @@ export default function Dashboard() {
         {/* Asset health */}
         <section className="card flex flex-col p-5">
           <h3 className="text-base font-semibold text-ink">{t('assetHealth', 'Asset health')}</h3>
-          <p className="text-sm text-ink-soft">{t('assetHealthDesc', 'Current status across all zones')}</p>
+          <p className="text-sm text-ink-soft">{t('assetHealthDesc', 'Current status across all plants')}</p>
           {assets ? (
             <div className="my-4 flex flex-1 flex-wrap items-center justify-center gap-5">
               <AssetHealthChart assets={assets} totalLabel={t('totalAssets', 'Total assets')} />
@@ -571,29 +582,37 @@ export default function Dashboard() {
       )}
       <Modal open={!!selectedDetail} onClose={() => setSelectedDetail('')} title={detailTitle}>
         <div className="space-y-4">
+          {isReorderDetail && <p className="text-xs text-ink-muted">{t('reorderDetailsHelp')}</p>}
           <div className="overflow-x-auto rounded-lg border border-ink-line">
-            <table className="w-full min-w-[640px]">
+            <table className={`w-full ${isReorderDetail ? 'min-w-[520px]' : 'min-w-[640px]'}`}>
               <thead className="border-b border-ink-line bg-page">
                 <tr>
                   <th className="th">Barang</th>
                   <th className="th">SKU</th>
                   <th className="th">Kategori</th>
                   <th className="th">Stok saat ini</th>
-                  <th className="th">Detail</th>
+                  {!isReorderDetail && <th className="th">Detail</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-line">
                 {visibleDetailRows.map((row) => (
                   <tr key={row.id}>
-                    <td className="td font-medium">{row.name}</td>
+                    <td className="td font-medium">
+                      {row.name}
+                      {isReorderDetail && <p className="mt-1 text-xs font-normal text-ink-muted">{row.detail}</p>}
+                    </td>
                     <td className="td">{row.sku || '-'}</td>
                     <td className="td">{row.category || '-'}</td>
                     <td className="td">{row.quantity}{row.unit ? ` ${row.unit}` : ''}</td>
-                    <td className="td">{row.detail}</td>
+                    {!isReorderDetail && <td className="td">{row.detail}</td>}
                   </tr>
                 ))}
                 {visibleDetailRows.length === 0 && (
-                  <tr><td className="td py-8 text-center text-ink-muted" colSpan={5}>Tidak ada data barang untuk indikator ini.</td></tr>
+                  <tr>
+                    <td className="td py-8 text-center text-ink-muted" colSpan={isReorderDetail ? 4 : 5}>
+                      {isReorderDetail ? t('reorderDetailsEmpty') : 'Tidak ada data barang untuk indikator ini.'}
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>

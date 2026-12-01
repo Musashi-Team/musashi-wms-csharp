@@ -6,7 +6,11 @@ import { useToast } from '../context/ToastContext';
 import { useLanguage } from '../context/LanguageContext';
 import { fmtDateTime } from '../utils/format';
 
-const EMPTY_RULE = { min: '', normal: '', max: '' };
+const EMPTY_RULE = { min: '', normal: '', max: '', reorderLevel: '', reorderQuantity: '' };
+const hasReorderFields = (categories) => Array.isArray(categories)
+  && (categories.length === 0 || categories.every((category) =>
+    Object.prototype.hasOwnProperty.call(category, 'reorder_level')
+    && Object.prototype.hasOwnProperty.call(category, 'reorder_quantity')));
 
 export default function CategoryStockRules() {
   const toast = useToast();
@@ -21,10 +25,13 @@ export default function CategoryStockRules() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reorderFieldsSupported, setReorderFieldsSupported] = useState(false);
 
   const loadCategories = useCallback(async () => {
     const { data } = await api.get('/stock-rules/categories/');
     setCategories(data);
+    setReorderFieldsSupported(hasReorderFields(data));
+    return data;
   }, []);
 
   const loadAudits = useCallback(async () => {
@@ -38,6 +45,7 @@ export default function CategoryStockRules() {
       .then(([categoryResponse, auditResponse]) => {
         if (!active) return;
         setCategories(categoryResponse.data);
+        setReorderFieldsSupported(hasReorderFields(categoryResponse.data));
         setAudits(auditResponse.data.results || []);
       })
       .catch((err) => {
@@ -82,13 +90,21 @@ export default function CategoryStockRules() {
 
   const requestApply = (event) => {
     event.preventDefault();
-    const values = [rule.min, rule.normal, rule.max];
+    if (!reorderFieldsSupported) {
+      toast.error(t('reorderApiOutdated'));
+      return;
+    }
+    const values = Object.values(rule);
     if (selectedCategories.length === 0 || values.some((value) => value === '' || !Number.isInteger(Number(value)) || Number(value) < 0)) {
       toast.error(t('chooseCategoryAndStock'));
       return;
     }
     if (Number(rule.min) > Number(rule.normal) || Number(rule.normal) > Number(rule.max)) {
       toast.error(t('stockRuleOrderInvalid'));
+      return;
+    }
+    if (Number(rule.reorderLevel) < Number(rule.min)) {
+      toast.error(t('stockRuleReorderLevelInvalid'));
       return;
     }
     if (!preview || preview.error || preview.item_count <= 0) {
@@ -106,10 +122,23 @@ export default function CategoryStockRules() {
         min_stock: Number(rule.min),
         normal_stock: Number(rule.normal),
         max_stock: Number(rule.max),
+        reorder_level: Number(rule.reorderLevel),
+        reorder_quantity: Number(rule.reorderQuantity),
       });
-      await Promise.all([loadCategories(), loadAudits()]);
-      setConfirmOpen(false);
+      const [updatedCategories] = await Promise.all([loadCategories(), loadAudits()]);
       notifyChange();
+      const persisted = hasReorderFields(updatedCategories) && selectedCategories.every((category) => {
+        const saved = updatedCategories.find((entry) => entry.category === category);
+        return saved
+          && Number(saved.reorder_level) === Number(rule.reorderLevel)
+          && Number(saved.reorder_quantity) === Number(rule.reorderQuantity);
+      });
+      if (!persisted) {
+        setConfirmOpen(false);
+        toast.error(t('reorderSettingsSaveFailed'));
+        return;
+      }
+      setConfirmOpen(false);
       toast.success(t('stockRulesBulkSuccess')
         .replace('{count}', data.updated_count)
         .replace('{categories}', data.category_count));
@@ -128,6 +157,11 @@ export default function CategoryStockRules() {
         <h3 className="font-semibold">{t('categoryStockRulesTitle')}</h3>
         <p className="text-xs text-ink-soft dark:text-slate-400">{t('categoryStockRulesDescription')}</p>
       </div>
+      {!loading && !reorderFieldsSupported && (
+        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">
+          {t('reorderApiOutdated')}
+        </p>
+      )}
 
       <form onSubmit={requestApply} className="space-y-4">
         <section className="rounded-lg border border-ink-line p-4 dark:border-slate-800">
@@ -173,6 +207,8 @@ export default function CategoryStockRules() {
             ['min', 'minimumStock'],
             ['max', 'maximumStock'],
             ['normal', 'normalStock'],
+            ['reorderLevel', 'reorderLevelTitle'],
+            ['reorderQuantity', 'reorderQtyTitle'],
           ].map(([key, label]) => (
             <label key={key} className="block text-sm">
               <span className="mb-1 block font-medium">{t(label)}</span>
@@ -188,7 +224,7 @@ export default function CategoryStockRules() {
             </label>
           ))}
           <div className="sm:col-span-3">
-            <button type="submit" className="btn-primary justify-center" disabled={loading || saving || selectedCategories.length === 0 || !preview || !!preview.error}>
+            <button type="submit" className="btn-primary justify-center" disabled={loading || saving || !reorderFieldsSupported || selectedCategories.length === 0 || !preview || !!preview.error}>
               <Save size={16} /> {t('applyStockRules')}
             </button>
           </div>
@@ -209,7 +245,11 @@ export default function CategoryStockRules() {
               <div key={audit.id} className="flex flex-wrap justify-between gap-2 border-t border-ink-line pt-2 text-xs dark:border-slate-800">
                 <span>{audit.item_name || `Item #${audit.item_id}`} — {audit.user_name}</span>
                 <span>{fmtDateTime(audit.created_at)}</span>
-                <span>Min {audit.old_min_stock} → {audit.new_min_stock}, Normal {audit.old_normal_stock} → {audit.new_normal_stock}, Max {audit.old_max_stock} → {audit.new_max_stock}</span>
+                <span>
+                  Min {audit.old_min_stock} → {audit.new_min_stock}, Normal {audit.old_normal_stock} → {audit.new_normal_stock},
+                  {' '}Max {audit.old_max_stock} → {audit.new_max_stock}, Reorder level {audit.old_reorder_level} → {audit.new_reorder_level},
+                  {' '}Reorder quantity {audit.old_reorder_quantity} → {audit.new_reorder_quantity}
+                </span>
               </div>
             ))}
           </div>
@@ -223,6 +263,8 @@ export default function CategoryStockRules() {
               .replace('{min}', rule.min)
               .replace('{normal}', rule.normal)
               .replace('{max}', rule.max)
+              .replace('{reorderLevel}', rule.reorderLevel)
+              .replace('{reorderQuantity}', rule.reorderQuantity)
               .replace('{count}', preview?.item_count || 0)
               .replace('{categories}', preview?.category_count || 0)}
             {' '}{t('stockRuleNoCurrentStockChange')}

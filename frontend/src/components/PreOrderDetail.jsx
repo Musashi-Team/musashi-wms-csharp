@@ -136,7 +136,7 @@ export default function PreOrderDetail({ preOrderId, onClose }) {
             <Row label={t('leadTimeLabel', 'Lead time')}>{`${preOrder.lead_time_days} ${t('daysWord', 'days')}`}</Row>
             <Row label={t('expectedArrivalDate', 'Estimated arrival')}>{formatLocalizedDate(preOrder.expected_arrival_date, lang)}</Row>
             <Row label={t('asset', 'Asset')}>{preOrder.asset_name && `${preOrder.asset_code} - ${preOrder.asset_name}`}</Row>
-            <Row label={t('zone', 'Zone')}>{preOrder.zone_name}</Row>
+            <Row label={t('plant', 'Plant')}>{preOrder.plant_name}</Row>
             <Row label={t('dueDate', 'Due date')}>{formatLocalizedDate(preOrder.due_date, lang)}</Row>
             <Row label={t('assignedTo', 'Assigned to')}>{preOrder.assigned_to_name}</Row>
             <Row label={t('createdBy', 'Created by')}>{preOrder.created_by_name}</Row>

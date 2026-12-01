@@ -123,6 +123,8 @@ using (var scope = app.Services.CreateScope())
     var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
     await db.Database.EnsureCreatedAsync();
     await PreOrderSchemaMigration.MigrateAsync(db);
+    await PlantSchemaMigration.MigrateAsync(db);
+    await PlantHierarchyMigration.MigrateAsync(db);
     await WorkflowSchemaMigration.ApplyAsync(db);
     await SeedData.SeedAsync(db, hasher, reset: resetSeed);
 
