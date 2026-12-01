@@ -13,7 +13,7 @@ export default function Layout() {
   const { warehouseId, current, ready } = useFacility();
   const { t, lang } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [active, setActive] = useState(0);
+  const [activePreOrders, setActivePreOrders] = useState(0);
   const [lastSynced, setLastSynced] = useState(() => new Date());
   const [nextRefresh, setNextRefresh] = useState(() => new Date(Date.now() + REFRESH_INTERVAL_MS));
 
@@ -23,7 +23,7 @@ export default function Layout() {
     if (!warehouseId) return Promise.resolve();
     return api
       .get('/dashboard/stats/', { params: { warehouse: warehouseId } })
-      .then((r) => setActive(r.data.work_orders.active))
+      .then((r) => setActivePreOrders(r.data.pre_orders.active))
       .catch(() => {});
   }, [warehouseId]);
 
@@ -37,7 +37,7 @@ export default function Layout() {
     setNextRefresh(new Date(now.getTime() + REFRESH_INTERVAL_MS));
   }, [fetchStats]);
 
-  // Badge jumlah work order aktif di sidebar + listener perubahan data
+  // Badge jumlah Request PO aktif di sidebar + listener perubahan data
   useEffect(() => {
     if (!warehouseId) return undefined;
     syncNow({ broadcastChange: false });
@@ -66,7 +66,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-page text-ink transition-colors duration-50">
-      <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} activeWorkOrders={active} />
+      <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} activePreOrders={activePreOrders} />
       <div className="lg:pl-64">
         <Navbar onMenu={() => setMenuOpen(true)} />
         <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">

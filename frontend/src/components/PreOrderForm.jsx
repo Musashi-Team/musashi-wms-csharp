@@ -36,11 +36,11 @@ function validDuration(value) {
   return value !== '' && Number.isInteger(Number(value)) && Number(value) >= 0;
 }
 
-export default function WorkOrderForm({ open, onClose, workOrder }) {
+export default function PreOrderForm({ open, onClose, preOrder }) {
   const { warehouseId } = useFacility();
   const { t, lang } = useLanguage();
   const toast = useToast();
-  const { inventoryItems } = useLookups(workOrder?.warehouse || warehouseId);
+  const { inventoryItems } = useLookups(preOrder?.warehouse || warehouseId);
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -66,16 +66,16 @@ export default function WorkOrderForm({ open, onClose, workOrder }) {
     if (!open) return;
     setErrors({});
     setForm({
-      inventoryItem: workOrder?.inventory_item ?? '',
-      supplierEmail: workOrder?.supplier_email ?? '',
-      quantity: workOrder?.quantity ?? 1,
-      orderDate: workOrder?.order_date ?? todayIso(),
-      isUrgent: workOrder?.is_urgent ?? false,
-      supplierProcessingDays: workOrder?.supplier_processing_days ?? 3,
-      shippingDays: workOrder?.shipping_days ?? 3,
-      inboundDays: workOrder?.inbound_days ?? 2,
+      inventoryItem: preOrder?.inventory_item ?? '',
+      supplierEmail: preOrder?.supplier_email ?? '',
+      quantity: preOrder?.quantity ?? 1,
+      orderDate: preOrder?.order_date ?? todayIso(),
+      isUrgent: preOrder?.is_urgent ?? false,
+      supplierProcessingDays: preOrder?.supplier_processing_days ?? 3,
+      shippingDays: preOrder?.shipping_days ?? 3,
+      inboundDays: preOrder?.inbound_days ?? 2,
     });
-  }, [open, workOrder]);
+  }, [open, preOrder]);
 
   const setField = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -105,14 +105,14 @@ export default function WorkOrderForm({ open, onClose, workOrder }) {
       supplier_processing_days: Number(form.supplierProcessingDays),
       shipping_days: Number(form.shippingDays),
       inbound_days: Number(form.inboundDays),
-      warehouse: workOrder ? workOrder.warehouse : warehouseId,
+      warehouse: preOrder ? preOrder.warehouse : warehouseId,
       due_date: estimatedArrival,
     };
     setSaving(true);
     try {
-      if (workOrder) await api.patch(`/work-orders/${workOrder.id}/`, payload);
-      else await api.post('/work-orders/', payload);
-      toast.success(workOrder ? t('requestPoUpdated', 'Request PO updated.') : t('requestPoSubmitted', 'Request PO submitted for approval.'));
+      if (preOrder) await api.patch(`/pre-orders/${preOrder.id}/`, payload);
+      else await api.post('/pre-orders/', payload);
+      toast.success(preOrder ? t('requestPoUpdated', 'Request PO updated.') : t('requestPoSubmitted', 'Request PO submitted for approval.'));
       notifyChange();
       onClose(true);
     } catch (err) {
@@ -128,13 +128,13 @@ export default function WorkOrderForm({ open, onClose, workOrder }) {
       open={open}
       onClose={() => onClose(false)}
       size="lg"
-      title={workOrder ? `${t('editRequestPo', 'Edit Request PO')} ${workOrder.wo_number}` : t('createRequestPo', 'Create Request PO')}
+      title={preOrder ? `${t('editRequestPo', 'Edit Request PO')} ${preOrder.po_number}` : t('createRequestPo', 'Create Request PO')}
       footer={(
         <>
           <button type="button" className="btn-outline" onClick={() => onClose(false)}>{t('cancel', 'Cancel')}</button>
           <button
             type="submit"
-            form="wo-form"
+            form="pre-order-form"
             className="btn-primary"
             disabled={saving || !inventoryItems.length}
           >
@@ -143,7 +143,7 @@ export default function WorkOrderForm({ open, onClose, workOrder }) {
         </>
       )}
     >
-      <form id="wo-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+      <form id="pre-order-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <FormSelect
           className="sm:col-span-2"
           label={t('requestPoProduct', 'Product (SKU - name)')}

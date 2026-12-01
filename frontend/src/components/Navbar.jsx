@@ -12,7 +12,7 @@ import { fmtDateTime } from '../utils/format';
 const ROUTE_KEYS = {
   '/': 'dashboard',
   '/assets': 'assets',
-  '/work-orders': 'workOrders',
+  '/pre-orders': 'requestPo',
   '/approval': 'approval',
   '/maintenance': 'maintenance',
   '/inventory': 'inventory',
@@ -22,7 +22,7 @@ const ROUTE_KEYS = {
 };
 
 const ROUTE_FALLBACKS = {
-  '/work-orders': 'Request PO',
+  '/pre-orders': 'Request PO',
   '/approval': 'Approval',
 };
 
@@ -164,7 +164,7 @@ export default function Navbar({ onMenu }) {
   const { dark, toggleTheme } = useTheme();
 
   const pageTitle =
-    pathname === '/work-orders'
+    pathname === '/pre-orders'
       ? t('requestPo', 'Request PO')
       : ROUTE_KEYS[pathname]
         ? t(ROUTE_KEYS[pathname], ROUTE_FALLBACKS[pathname])
@@ -172,7 +172,7 @@ export default function Navbar({ onMenu }) {
 
   const submit = (e) => {
     e.preventDefault();
-    navigate(`/work-orders${q.trim() ? `?search=${encodeURIComponent(q.trim())}` : ''}`);
+    navigate(`/pre-orders${q.trim() ? `?search=${encodeURIComponent(q.trim())}` : ''}`);
     notifyChange();
   };
 

@@ -1,7 +1,7 @@
-import WorkOrdersPanel from '../components/WorkOrdersPanel';
+import PreOrdersPanel from '../components/PreOrdersPanel';
 import { useLanguage } from '../context/LanguageContext';
 
-export default function WorkOrders() {
+export default function PreOrders() {
   const { t } = useLanguage();
   return (
     <div className="space-y-6">
@@ -13,7 +13,7 @@ export default function WorkOrders() {
           {t('requestPoSubtitle', 'Create, review, and track purchase requests in this warehouse.')}
         </p>
       </div>
-      <WorkOrdersPanel />
+      <PreOrdersPanel />
     </div>
   );
 }

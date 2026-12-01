@@ -33,7 +33,7 @@ function Item({ item, badge, onNavigate }) {
   );
 }
 
-export default function Sidebar({ open, onClose, activeWorkOrders }) {
+export default function Sidebar({ open, onClose, activePreOrders }) {
   const { user } = useAuth();
   const { warehouses, warehouseId, current, select } = useFacility();
   const { t } = useLanguage();
@@ -92,8 +92,8 @@ export default function Sidebar({ open, onClose, activeWorkOrders }) {
   const MAIN = [
     { to: '/', label: t('dashboard', 'Dashboard'), icon: LayoutDashboard, end: true },
     { to: '/assets', label: t('assets', 'Assets'), icon: Box },
-    { to: '/work-orders', label: t('requestPo', 'Request PO'), icon: Wrench, badge: true },
-    ...(can(user, 'workOrderApprove') ? [{ to: '/approval', label: t('approval', 'Approval'), icon: CheckSquare }] : []),
+    { to: '/pre-orders', label: t('requestPo', 'Request PO'), icon: Wrench, badge: true },
+    ...(can(user, 'preOrderApprove') ? [{ to: '/approval', label: t('approval', 'Approval'), icon: CheckSquare }] : []),
     { to: '/maintenance', label: t('maintenance', 'Maintenance Plan'), icon: CalendarClock },
     { to: '/inventory', label: t('inventory', 'Inventory'), icon: Package },
     { to: '/reports', label: t('reports', 'Reports'), icon: BarChart3 },
@@ -127,7 +127,7 @@ export default function Sidebar({ open, onClose, activeWorkOrders }) {
           <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{t('workspace', 'Workspace')}</p>
           <div className="space-y-0.5">
             {MAIN.map((i) => (
-              <Item key={i.to} item={i} badge={activeWorkOrders} onNavigate={onClose} />
+              <Item key={i.to} item={i} badge={activePreOrders} onNavigate={onClose} />
             ))}
           </div>
           <div className="my-2.5 border-t border-ink-line" />

@@ -231,9 +231,10 @@ Otorisasi final tetap diverifikasi oleh backend melalui `RolePermissionAttribute
 | Zona | `GET/POST /api/zones`, `GET/PUT/PATCH/DELETE /api/zones/{id}` |
 | Aset | `GET/POST /api/assets`, `GET/PUT/PATCH/DELETE /api/assets/{id}`, `GET /api/assets/{id}/history` |
 | Kategori aset | `GET/POST /api/asset-categories`, `GET/PUT/PATCH/DELETE /api/asset-categories/{id}` |
-| Work order | `GET/POST /api/work-orders`, `GET/PUT/PATCH/DELETE /api/work-orders/{id}`, `POST /api/work-orders/{id}/approve` |
-| Lampiran WO | `GET/POST /api/work-orders/{id}/attachments`, `DELETE /api/work-orders/{id}/attachments/{attId}` |
-| Riwayat WO | `GET /api/work-orders/{id}/history` |
+| Request PO | `GET/POST /api/pre-orders`, `GET/PUT/PATCH/DELETE /api/pre-orders/{id}`, `POST /api/pre-orders/{id}/approve` |
+| Lampiran PO | `GET/POST /api/pre-orders/{id}/attachments`, `DELETE /api/pre-orders/{id}/attachments/{attId}` |
+| Riwayat PO | `GET /api/pre-orders/{id}/history` |
+| Work order (kompatibilitas) | Endpoint lama `/api/work-orders` tetap tersedia; nomor Request PO menggunakan prefix `PO-`. |
 | Maintenance | `GET/POST /api/maintenance/plans`, `GET/PUT/PATCH/DELETE /api/maintenance/plans/{id}` |
 | Jadwal maintenance | `GET /api/maintenance/plans/calendar`, `GET /api/maintenance/plans/reminders` |
 | Maintenance history | `GET/POST /api/maintenance/histories`, `GET /api/maintenance/histories/{id}` |

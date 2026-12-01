@@ -30,6 +30,7 @@ public class DashboardController : ControllerBase
 
         var assets = _db.Assets.AsQueryable();
         var orders = _db.WorkOrders.AsQueryable();
+        var preOrders = _db.WorkOrders.Where(o => o.InventoryItemId.HasValue).AsQueryable();
         var items = _db.InventoryItems.AsQueryable();
         var plans = _db.MaintenancePlans.Where(p => p.IsActive);
 
@@ -38,12 +39,14 @@ public class DashboardController : ControllerBase
             var wid = warehouse.Value;
             assets = assets.Where(a => a.WarehouseId == wid);
             orders = orders.Where(o => o.WarehouseId == wid);
+            preOrders = preOrders.Where(o => o.WarehouseId == wid);
             items = items.Where(i => i.WarehouseId == wid);
             plans = plans.Where(p => p.WarehouseId == wid);
             await _biz.GenerateAlertsAsync(wid);
         }
 
         var active = orders.Where(o => WorkOrder.ActiveStatuses.Contains(o.Status));
+        var activePreOrders = preOrders.Where(o => WorkOrder.ActiveStatuses.Contains(o.Status));
         var reorder = items.Where(i => i.Quantity <= i.ReorderLevel);
 
         return Ok(new
@@ -62,6 +65,14 @@ public class DashboardController : ControllerBase
                 due_today = await active.CountAsync(o => o.DueDate == today),
                 completed = await orders.CountAsync(o => o.Status == "completed"),
                 high_priority = await active.CountAsync(o => o.Priority == "high"),
+            },
+            pre_orders = new
+            {
+                active = await activePreOrders.CountAsync(),
+                overdue = await preOrders.CountAsync(o => o.Status == "overdue"),
+                due_today = await activePreOrders.CountAsync(o => o.DueDate == today),
+                completed = await preOrders.CountAsync(o => o.Status == "completed"),
+                high_priority = await activePreOrders.CountAsync(o => o.Priority == "high"),
             },
             inventory = new
             {
@@ -90,7 +101,7 @@ public class DashboardController : ControllerBase
     {
         await _biz.RefreshOverdueAsync();
         var today = TimeHelper.LocalDate();
-        var orders = _db.WorkOrders.AsQueryable();
+        var orders = _db.WorkOrders.Where(o => o.InventoryItemId.HasValue).AsQueryable();
         if (warehouse.HasValue && await _db.Warehouses.AnyAsync(w => w.Id == warehouse.Value))
             orders = orders.Where(o => o.WarehouseId == warehouse.Value);
 

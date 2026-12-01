@@ -231,7 +231,7 @@ public static class DtoMapper
         Notes = h.Notes
     };
 
-    public static WorkOrderAttachmentDto ToDto(WorkOrderAttachment a, HttpRequest req) => new()
+    public static PreOrderAttachmentDto ToDto(WorkOrderAttachment a, HttpRequest req) => new()
     {
         Id = a.Id,
         File = $"{req.Scheme}://{req.Host}/media/{a.File.TrimStart('/')}",
@@ -240,10 +240,11 @@ public static class DtoMapper
         CreatedAt = a.CreatedAt
     };
 
-    public static WorkOrderDto ToDto(WorkOrder w, HttpRequest req) => new()
+    public static PreOrderDto ToDto(WorkOrder w, HttpRequest req) => new()
     {
         Id = w.Id,
         WoNumber = w.WoNumber,
+        PoNumber = w.PoNumber,
         Title = w.Title,
         Description = w.Description,
         Asset = w.AssetId,

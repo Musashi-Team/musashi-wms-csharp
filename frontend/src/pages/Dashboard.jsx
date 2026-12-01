@@ -4,8 +4,8 @@ import { Activity, ArrowDownCircle, ArrowRight, CalendarDays, ClipboardList, Clo
 import api, { errMsg } from '../api/client';
 import { ActivityChart, AssetHealthChart, HEALTH_COLORS } from '../components/Charts';
 import SummaryCard from '../components/SummaryCard';
-import WorkOrderForm from '../components/WorkOrderForm';
-import WorkOrdersPanel from '../components/WorkOrdersPanel';
+import PreOrderForm from '../components/PreOrderForm';
+import PreOrdersPanel from '../components/PreOrdersPanel';
 import { Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useFacility } from '../context/FacilityContext';
@@ -279,7 +279,7 @@ export default function Dashboard() {
 
   const month = new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { month: 'short', year: 'numeric' });
   const assets = stats?.assets;
-  const requestPoStats = stats?.work_orders;
+  const requestPoStats = stats?.pre_orders;
 
   return (
     <div className="space-y-6">
@@ -292,7 +292,7 @@ export default function Dashboard() {
           <span className="hidden items-center gap-2 rounded-lg border border-ink-line bg-card px-3 py-2 text-sm text-ink-soft sm:inline-flex">
             <CalendarDays size={16} /> {month}
           </span>
-          {can(user, 'workOrders') && (
+          {can(user, 'preOrders') && (
             <button className="btn-primary" onClick={() => setCreating(true)}>
               <Plus size={16} /> {t('createRequestPo', 'Create Request PO')}
             </button>
@@ -434,9 +434,9 @@ export default function Dashboard() {
         </section>
       </div>
 
-      <WorkOrdersPanel compact counts={requestPoStats && { overdue: requestPoStats.overdue, due_today: requestPoStats.due_today }} />
+      <PreOrdersPanel compact counts={requestPoStats && { overdue: requestPoStats.overdue, due_today: requestPoStats.due_today }} />
 
-      <WorkOrderForm open={creating} onClose={() => setCreating(false)} />
+      <PreOrderForm open={creating} onClose={() => setCreating(false)} />
     </div>
   );
 }

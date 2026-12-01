@@ -15,7 +15,7 @@ import Login from './pages/Login';
 import Maintenance from './pages/Maintenance';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
-import WorkOrders from './pages/WorkOrders';
+import PreOrders from './pages/PreOrders';
 
 function ProtectedRoutes() {
   const { user, loading } = useAuth();
@@ -36,7 +36,7 @@ function ProtectedRoutes() {
 
 function SuperAdminRoute({ children }) {
   const { user } = useAuth();
-  return can(user, 'workOrderApprove') ? children : <Navigate to="/" replace />;
+  return can(user, 'preOrderApprove') ? children : <Navigate to="/" replace />;
 }
 
 export default function App() {
@@ -48,7 +48,8 @@ export default function App() {
           <Route element={<ProtectedRoutes />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/assets" element={<Assets />} />
-            <Route path="/work-orders" element={<WorkOrders />} />
+            <Route path="/pre-orders" element={<PreOrders />} />
+            <Route path="/work-orders" element={<Navigate to="/pre-orders" replace />} />
             <Route path="/approval" element={<SuperAdminRoute><Approval /></SuperAdminRoute>} />
             <Route path="/maintenance" element={<Maintenance />} />
             <Route path="/inventory" element={<Inventory />} />

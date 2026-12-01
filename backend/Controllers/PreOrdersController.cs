@@ -10,22 +10,23 @@ using MusashiWms.Api.Services;
 namespace MusashiWms.Api.Controllers;
 
 [ApiController]
+[Route("api/pre-orders")]
 [Route("api/work-orders")]
 [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
-public class WorkOrdersController : ControllerBase
+public class PreOrdersController : ControllerBase
 {
     private readonly WmsDbContext _db;
     private readonly WmsBusinessService _biz;
     private readonly IWebHostEnvironment _env;
     private readonly SupplierEmailService _supplierEmail;
-    private readonly ILogger<WorkOrdersController> _logger;
+    private readonly ILogger<PreOrdersController> _logger;
 
-    public WorkOrdersController(
+    public PreOrdersController(
         WmsDbContext db,
         WmsBusinessService biz,
         IWebHostEnvironment env,
         SupplierEmailService supplierEmail,
-        ILogger<WorkOrdersController> logger)
+        ILogger<PreOrdersController> logger)
     {
         _db = db;
         _biz = biz;
@@ -34,14 +35,21 @@ public class WorkOrdersController : ControllerBase
         _logger = logger;
     }
 
-    private IQueryable<WorkOrder> BaseQuery() => _db.WorkOrders
-        .Include(w => w.Asset)
-        .Include(w => w.InventoryItem)
-        .Include(w => w.Warehouse)
-        .Include(w => w.Zone)
-        .Include(w => w.AssignedTo)
-        .Include(w => w.CreatedBy)
-        .Include(w => w.Attachments).ThenInclude(a => a.UploadedBy);
+    private IQueryable<WorkOrder> PreOrderQuery()
+    {
+        var query = _db.WorkOrders
+            .Include(w => w.Asset)
+            .Include(w => w.InventoryItem)
+            .Include(w => w.Warehouse)
+            .Include(w => w.Zone)
+            .Include(w => w.AssignedTo)
+            .Include(w => w.CreatedBy)
+            .Include(w => w.Attachments).ThenInclude(a => a.UploadedBy);
+
+        return Request.Path.StartsWithSegments("/api/pre-orders")
+            ? query.Where(w => w.InventoryItemId.HasValue)
+            : query;
+    }
 
     [HttpGet]
     public async Task<IActionResult> List(
@@ -57,11 +65,13 @@ public class WorkOrdersController : ControllerBase
         [FromQuery(Name = "due_today")] bool? dueToday,
         [FromQuery] bool? active,
         [FromQuery] string? search,
-        [FromQuery] string? ordering)
+        [FromQuery] string? ordering,
+        [FromQuery(Name = "pre_order")] bool? preOrder)
     {
         await _biz.RefreshOverdueAsync();
-        var q = BaseQuery();
+        var q = PreOrderQuery();
 
+        if (preOrder == true) q = q.Where(w => w.InventoryItemId.HasValue);
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(w => w.Status == status);
         if (!string.IsNullOrWhiteSpace(priority)) q = q.Where(w => w.Priority == priority);
         if (warehouse.HasValue) q = q.Where(w => w.WarehouseId == warehouse.Value);
@@ -99,8 +109,8 @@ public class WorkOrdersController : ControllerBase
             "-priority" => q.OrderByDescending(w => w.Priority),
             "status" => q.OrderBy(w => w.Status),
             "-status" => q.OrderByDescending(w => w.Status),
-            "wo_number" => q.OrderBy(w => w.WoNumber),
-            "-wo_number" => q.OrderByDescending(w => w.WoNumber),
+            "po_number" or "wo_number" => q.OrderBy(w => w.WoNumber),
+            "-po_number" or "-wo_number" => q.OrderByDescending(w => w.WoNumber),
             _ => q.OrderBy(w => w.DueDate).ThenByDescending(w => w.Id)
         };
 
@@ -112,8 +122,8 @@ public class WorkOrdersController : ControllerBase
     public async Task<IActionResult> Retrieve(int id)
     {
         await _biz.RefreshOverdueAsync();
-        var wo = await BaseQuery().FirstOrDefaultAsync(w => w.Id == id);
-        return wo is null ? NotFound() : Ok(DtoMapper.ToDto(wo, Request));
+        var preOrder = await PreOrderQuery().FirstOrDefaultAsync(w => w.Id == id);
+        return preOrder is null ? NotFound() : Ok(DtoMapper.ToDto(preOrder, Request));
     }
 
     [HttpGet("supplier-email-status")]
@@ -121,7 +131,7 @@ public class WorkOrdersController : ControllerBase
 
     [HttpPost]
     [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
-    public async Task<IActionResult> Create([FromBody] WorkOrderWriteRequest req)
+    public async Task<IActionResult> Create([FromBody] PreOrderWriteRequest req)
     {
         if (!req.Warehouse.HasValue || !req.InventoryItem.HasValue || !req.OrderDate.HasValue)
             return BadRequest(new { detail = "Produk, warehouse, dan tanggal pemesanan wajib diisi." });
@@ -151,16 +161,23 @@ public class WorkOrdersController : ControllerBase
         if (item is null || item.WarehouseId != req.Warehouse.Value)
             return BadRequest(new { inventory_item = "Produk bukan milik warehouse yang dipilih." });
 
-        var allNums = await _db.WorkOrders.Select(w => w.WoNumber).ToListAsync();
+        var allNums = await _db.WorkOrders
+            .Where(w => w.InventoryItemId.HasValue)
+            .Select(w => w.WoNumber)
+            .ToListAsync();
         var maxNum = allNums
-            .Select(n => n.Length > 3 && int.TryParse(n[3..], out var v) ? v : 0)
+            .Select(n => n.Length > 3
+                && (n.StartsWith("PO-", StringComparison.OrdinalIgnoreCase) || n.StartsWith("WO-", StringComparison.OrdinalIgnoreCase))
+                && int.TryParse(n[3..], out var value)
+                    ? value
+                    : 0)
             .DefaultIfEmpty(1000)
             .Max();
 
         var userId = ControllerHelper.GetUserId(User);
-        var wo = new WorkOrder
+        var preOrder = new WorkOrder
         {
-            WoNumber = $"WO-{maxNum + 1}",
+            WoNumber = $"PO-{maxNum + 1}",
             Title = item.Name,
             Description = req.Description ?? string.Empty,
             AssetId = req.Asset,
@@ -186,15 +203,15 @@ public class WorkOrdersController : ControllerBase
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
-        _db.WorkOrders.Add(wo);
+        _db.WorkOrders.Add(preOrder);
         await _db.SaveChangesAsync();
 
-        if (wo.Status == "completed")
-            await AfterStatusChangeAsync(wo);
+        if (preOrder.Status == "completed")
+            await AfterStatusChangeAsync(preOrder);
 
-        await _biz.LogWorkOrderEventAsync(wo.Id, userId, "created", $"Work order dibuat dengan status {WorkOrder.GetStatusDisplay(wo.Status)}");
+        await _biz.LogWorkOrderEventAsync(preOrder.Id, userId, "created", $"Request PO dibuat dengan status {WorkOrder.GetStatusDisplay(preOrder.Status)}");
 
-        var created = await BaseQuery().FirstAsync(w => w.Id == wo.Id);
+        var created = await PreOrderQuery().FirstAsync(w => w.Id == preOrder.Id);
         return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(created, Request));
     }
 
@@ -202,9 +219,9 @@ public class WorkOrdersController : ControllerBase
     [RolePermission(Roles.SuperAdmin)]
     public async Task<IActionResult> Approve(int id)
     {
-        var wo = await BaseQuery().FirstOrDefaultAsync(w => w.Id == id);
-        if (wo is null) return NotFound();
-        if (wo.Status != "pending_approval")
+        var preOrder = await PreOrderQuery().FirstOrDefaultAsync(w => w.Id == id);
+        if (preOrder is null) return NotFound();
+        if (preOrder.Status != "pending_approval")
             return Conflict(new { status = "Hanya Request PO yang menunggu persetujuan yang dapat di-approve." });
         if (!_supplierEmail.IsConfigured)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new
@@ -214,11 +231,11 @@ public class WorkOrdersController : ControllerBase
 
         try
         {
-            await _supplierEmail.SendPurchaseOrderAsync(wo);
+            await _supplierEmail.SendPreOrderAsync(preOrder);
         }
         catch (SmtpException ex)
         {
-            _logger.LogError(ex, "Gagal mengirim PO {WorkOrderNumber} ke supplier.", wo.WoNumber);
+            _logger.LogError(ex, "Gagal mengirim PO {PoNumber} ke supplier.", preOrder.PoNumber);
             return StatusCode(StatusCodes.Status502BadGateway, new
             {
                 detail = "Email ke supplier gagal dikirim. Request tetap menunggu persetujuan."
@@ -226,7 +243,7 @@ public class WorkOrdersController : ControllerBase
         }
         catch (FormatException ex)
         {
-            _logger.LogError(ex, "Alamat email supplier atau pengirim tidak valid untuk PO {WorkOrderNumber}.", wo.WoNumber);
+            _logger.LogError(ex, "Alamat email supplier atau pengirim tidak valid untuk PO {PoNumber}.", preOrder.PoNumber);
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new
             {
                 detail = "Alamat email SMTP tidak valid. Request tetap menunggu persetujuan."
@@ -234,22 +251,22 @@ public class WorkOrdersController : ControllerBase
         }
 
         var userId = ControllerHelper.GetUserId(User);
-        wo.Status = "approved";
-        wo.SupplierEmailSentAt = DateTime.UtcNow;
-        wo.UpdatedAt = DateTime.UtcNow;
+        preOrder.Status = "approved";
+        preOrder.SupplierEmailSentAt = DateTime.UtcNow;
+        preOrder.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
-        await _biz.LogWorkOrderEventAsync(wo.Id, userId, "approved", "Request PO disetujui dan email pesanan berhasil dikirim ke supplier.");
-        var approved = await BaseQuery().FirstAsync(w => w.Id == wo.Id);
+        await _biz.LogWorkOrderEventAsync(preOrder.Id, userId, "approved", "Request PO disetujui dan email pesanan berhasil dikirim ke supplier.");
+        var approved = await PreOrderQuery().FirstAsync(w => w.Id == preOrder.Id);
         return Ok(DtoMapper.ToDto(approved, Request));
     }
 
     [HttpPut("{id:int}")]
     [HttpPatch("{id:int}")]
     [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin)]
-    public async Task<IActionResult> Update(int id, [FromBody] WorkOrderWriteRequest req)
+    public async Task<IActionResult> Update(int id, [FromBody] PreOrderWriteRequest req)
     {
-        var wo = await BaseQuery().FirstOrDefaultAsync(w => w.Id == id);
-        if (wo is null) return NotFound();
+        var preOrder = await PreOrderQuery().FirstOrDefaultAsync(w => w.Id == id);
+        if (preOrder is null) return NotFound();
 
         var userId = ControllerHelper.GetUserId(User);
         var isSuperAdmin = ControllerHelper.IsSuperuser(User) || ControllerHelper.GetUserRole(User) == Roles.SuperAdmin;
@@ -257,13 +274,13 @@ public class WorkOrdersController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { detail = "Hanya Super Admin yang dapat menyetujui Request PO." });
         if (req.Status == "approved")
             return Conflict(new { detail = "Gunakan endpoint approve agar email supplier terkirim sebelum status berubah." });
-        var oldStatus = wo.Status;
-        if (wo.Status == "pending_approval" && req.Status is not null && req.Status != "pending_approval")
+        var oldStatus = preOrder.Status;
+        if (preOrder.Status == "pending_approval" && req.Status is not null && req.Status != "pending_approval")
             return Conflict(new { status = "Status Request PO hanya dapat berubah melalui proses approval." });
-        var whId = req.Warehouse ?? wo.WarehouseId;
-        var zoneId = req.Zone.HasValue || HttpMethods.IsPut(Request.Method) ? req.Zone : wo.ZoneId;
-        var assetId = req.Asset.HasValue || HttpMethods.IsPut(Request.Method) ? req.Asset : wo.AssetId;
-        var inventoryItemId = req.InventoryItem.HasValue || HttpMethods.IsPut(Request.Method) ? req.InventoryItem : wo.InventoryItemId;
+        var whId = req.Warehouse ?? preOrder.WarehouseId;
+        var zoneId = req.Zone.HasValue || HttpMethods.IsPut(Request.Method) ? req.Zone : preOrder.ZoneId;
+        var assetId = req.Asset.HasValue || HttpMethods.IsPut(Request.Method) ? req.Asset : preOrder.AssetId;
+        var inventoryItemId = req.InventoryItem.HasValue || HttpMethods.IsPut(Request.Method) ? req.InventoryItem : preOrder.InventoryItemId;
 
         if (zoneId.HasValue)
         {
@@ -282,63 +299,63 @@ public class WorkOrdersController : ControllerBase
             var item = await _db.InventoryItems.FindAsync(inventoryItemId.Value);
             if (item is null || item.WarehouseId != whId)
                 return BadRequest(new { inventory_item = "Produk bukan milik warehouse yang dipilih." });
-            wo.ProductSku = item.Sku;
-            wo.ProductName = item.Name;
-            if (req.InventoryItem.HasValue) wo.Title = item.Name;
+            preOrder.ProductSku = item.Sku;
+            preOrder.ProductName = item.Name;
+            if (req.InventoryItem.HasValue) preOrder.Title = item.Name;
         }
 
-        if (req.Title is not null) wo.Title = req.Title.Trim();
-        if (req.Description is not null) wo.Description = req.Description;
+        if (req.Title is not null) preOrder.Title = req.Title.Trim();
+        if (req.Description is not null) preOrder.Description = req.Description;
         if (req.SupplierEmail is not null)
         {
             if (!MailAddress.TryCreate(req.SupplierEmail.Trim(), out _))
                 return BadRequest(new { supplier_email = "Email supplier tidak valid." });
-            wo.SupplierEmail = req.SupplierEmail.Trim();
+            preOrder.SupplierEmail = req.SupplierEmail.Trim();
         }
         if (req.Quantity.HasValue)
         {
             if (req.Quantity.Value < 1)
                 return BadRequest(new { quantity = "Jumlah pesanan minimal 1." });
-            wo.QuantityRequested = req.Quantity.Value;
+            preOrder.QuantityRequested = req.Quantity.Value;
         }
-        var orderDate = req.OrderDate ?? wo.OrderDate;
-        var processingDays = req.SupplierProcessingDays ?? wo.SupplierProcessingDays;
-        var shippingDays = req.ShippingDays ?? wo.ShippingDays;
-        var inboundDays = req.InboundDays ?? wo.InboundDays;
+        var orderDate = req.OrderDate ?? preOrder.OrderDate;
+        var processingDays = req.SupplierProcessingDays ?? preOrder.SupplierProcessingDays;
+        var shippingDays = req.ShippingDays ?? preOrder.ShippingDays;
+        var inboundDays = req.InboundDays ?? preOrder.InboundDays;
         if (!TryGetArrivalDate(orderDate, processingDays, shippingDays, inboundDays, out var arrivalDate))
             return BadRequest(new { lead_time = "Durasi tiap tahap harus minimal 0 hari dan estimasi tanggal tiba harus valid." });
-        wo.OrderDate = orderDate;
-        wo.SupplierProcessingDays = processingDays;
-        wo.ShippingDays = shippingDays;
-        wo.InboundDays = inboundDays;
-        if (req.IsUrgent.HasValue) wo.IsUrgent = req.IsUrgent.Value;
-        wo.AssetId = assetId;
-        wo.InventoryItemId = inventoryItemId;
+        preOrder.OrderDate = orderDate;
+        preOrder.SupplierProcessingDays = processingDays;
+        preOrder.ShippingDays = shippingDays;
+        preOrder.InboundDays = inboundDays;
+        if (req.IsUrgent.HasValue) preOrder.IsUrgent = req.IsUrgent.Value;
+        preOrder.AssetId = assetId;
+        preOrder.InventoryItemId = inventoryItemId;
         if (req.OrderDate.HasValue || req.SupplierProcessingDays.HasValue || req.ShippingDays.HasValue || req.InboundDays.HasValue)
-            wo.DueDate = arrivalDate;
-        wo.WarehouseId = whId;
-        wo.ZoneId = zoneId;
-        if (req.WoType is not null) wo.WoType = req.WoType;
-        if (req.Priority is not null) wo.Priority = req.Priority;
-        if (req.Status is not null) wo.Status = req.Status;
-        if (req.DueDate.HasValue) wo.DueDate = req.DueDate.Value;
-        if (req.AssignedTo.HasValue || HttpMethods.IsPut(Request.Method)) wo.AssignedToId = req.AssignedTo;
-        if (req.Notes is not null) wo.Notes = req.Notes;
+            preOrder.DueDate = arrivalDate;
+        preOrder.WarehouseId = whId;
+        preOrder.ZoneId = zoneId;
+        if (req.WoType is not null) preOrder.WoType = req.WoType;
+        if (req.Priority is not null) preOrder.Priority = req.Priority;
+        if (req.Status is not null) preOrder.Status = req.Status;
+        if (req.DueDate.HasValue) preOrder.DueDate = req.DueDate.Value;
+        if (req.AssignedTo.HasValue || HttpMethods.IsPut(Request.Method)) preOrder.AssignedToId = req.AssignedTo;
+        if (req.Notes is not null) preOrder.Notes = req.Notes;
 
-        wo.UpdatedAt = DateTime.UtcNow;
+        preOrder.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
-        if (wo.Status != oldStatus)
+        if (preOrder.Status != oldStatus)
         {
-            await AfterStatusChangeAsync(wo);
-            await _biz.LogWorkOrderEventAsync(wo.Id, userId, "status", $"Status diubah dari {oldStatus} ke {wo.Status}");
+            await AfterStatusChangeAsync(preOrder);
+            await _biz.LogWorkOrderEventAsync(preOrder.Id, userId, "status", $"Status diubah dari {oldStatus} ke {preOrder.Status}");
         }
         else
         {
-            await _biz.LogWorkOrderEventAsync(wo.Id, userId, "updated", "Data work order diperbarui");
+            await _biz.LogWorkOrderEventAsync(preOrder.Id, userId, "updated", "Data Request PO diperbarui");
         }
 
-        var updated = await BaseQuery().FirstAsync(w => w.Id == wo.Id);
+        var updated = await PreOrderQuery().FirstAsync(w => w.Id == preOrder.Id);
         return Ok(DtoMapper.ToDto(updated, Request));
     }
 
@@ -361,30 +378,30 @@ public class WorkOrdersController : ControllerBase
         return true;
     }
 
-    private async Task AfterStatusChangeAsync(WorkOrder wo)
+    private async Task AfterStatusChangeAsync(WorkOrder preOrder)
     {
-        if (wo.Status == "completed")
+        if (preOrder.Status == "completed")
         {
-            wo.CompletedAt = DateTime.UtcNow;
+            preOrder.CompletedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
-            if (wo.AssetId.HasValue && !await _db.MaintenanceHistories.AnyAsync(h => h.WorkOrderId == wo.Id))
+            if (preOrder.AssetId.HasValue && !await _db.MaintenanceHistories.AnyAsync(h => h.WorkOrderId == preOrder.Id))
             {
                 _db.MaintenanceHistories.Add(new MaintenanceHistory
                 {
-                    AssetId = wo.AssetId.Value,
-                    WorkOrderId = wo.Id,
-                    MaintenanceType = wo.WoType,
-                    PerformedById = wo.AssignedToId,
+                    AssetId = preOrder.AssetId.Value,
+                    WorkOrderId = preOrder.Id,
+                    MaintenanceType = preOrder.WoType,
+                    PerformedById = preOrder.AssignedToId,
                     PerformedAt = TimeHelper.LocalDate(),
-                    Notes = string.IsNullOrWhiteSpace(wo.Notes) ? wo.Title : wo.Notes,
+                    Notes = string.IsNullOrWhiteSpace(preOrder.Notes) ? preOrder.Title : preOrder.Notes,
                     CreatedAt = DateTime.UtcNow
                 });
                 await _db.SaveChangesAsync();
             }
         }
-        else if (wo.CompletedAt.HasValue)
+        else if (preOrder.CompletedAt.HasValue)
         {
-            wo.CompletedAt = null;
+            preOrder.CompletedAt = null;
             await _db.SaveChangesAsync();
         }
     }
@@ -393,11 +410,11 @@ public class WorkOrdersController : ControllerBase
     [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin)]
     public async Task<IActionResult> Delete(int id)
     {
-        var wo = await _db.WorkOrders.Include(w => w.Attachments).FirstOrDefaultAsync(w => w.Id == id);
-        if (wo is null) return NotFound();
-        foreach (var att in wo.Attachments)
+        var preOrder = await PreOrderQuery().FirstOrDefaultAsync(w => w.Id == id);
+        if (preOrder is null) return NotFound();
+        foreach (var att in preOrder.Attachments)
             ControllerHelper.DeleteMediaFile(att.File, _env);
-        _db.WorkOrders.Remove(wo);
+        _db.WorkOrders.Remove(preOrder);
         await _db.SaveChangesAsync();
         return NoContent();
     }
@@ -405,17 +422,17 @@ public class WorkOrdersController : ControllerBase
     [HttpGet("{id:int}/attachments")]
     public async Task<IActionResult> ListAttachments(int id)
     {
-        var wo = await _db.WorkOrders.Include(w => w.Attachments).ThenInclude(a => a.UploadedBy).FirstOrDefaultAsync(w => w.Id == id);
-        if (wo is null) return NotFound();
-        return Ok(wo.Attachments.OrderByDescending(a => a.CreatedAt).Select(a => DtoMapper.ToDto(a, Request)));
+        var preOrder = await PreOrderQuery().FirstOrDefaultAsync(w => w.Id == id);
+        if (preOrder is null) return NotFound();
+        return Ok(preOrder.Attachments.OrderByDescending(a => a.CreatedAt).Select(a => DtoMapper.ToDto(a, Request)));
     }
 
     [HttpPost("{id:int}/attachments")]
     [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
     public async Task<IActionResult> UploadAttachment(int id)
     {
-        var wo = await _db.WorkOrders.FindAsync(id);
-        if (wo is null) return NotFound();
+        var preOrder = await PreOrderQuery().FirstOrDefaultAsync(w => w.Id == id);
+        if (preOrder is null) return NotFound();
 
         var form = await Request.ReadFormAsync();
         var file = form.Files.GetFile("file");
@@ -426,7 +443,7 @@ public class WorkOrdersController : ControllerBase
         var userId = ControllerHelper.GetUserId(User);
         var att = new WorkOrderAttachment
         {
-            WorkOrderId = wo.Id,
+            WorkOrderId = preOrder.Id,
             File = relPath,
             Description = form["description"].ToString(),
             UploadedById = userId,
@@ -434,7 +451,7 @@ public class WorkOrdersController : ControllerBase
         };
         _db.WorkOrderAttachments.Add(att);
         await _db.SaveChangesAsync();
-        await _biz.LogWorkOrderEventAsync(wo.Id, userId, "attachment", $"Mengunggah dokumentasi: {file.FileName}");
+        await _biz.LogWorkOrderEventAsync(preOrder.Id, userId, "attachment", $"Mengunggah dokumentasi: {file.FileName}");
         await _db.Entry(att).Reference(a => a.UploadedBy).LoadAsync();
         return StatusCode(StatusCodes.Status201Created, DtoMapper.ToDto(att, Request));
     }
@@ -443,7 +460,10 @@ public class WorkOrdersController : ControllerBase
     [RolePermission(Roles.SuperAdmin, Roles.WarehouseAdmin, Roles.WarehouseStaff)]
     public async Task<IActionResult> DeleteAttachment(int id, int attId)
     {
-        var att = await _db.WorkOrderAttachments.FirstOrDefaultAsync(a => a.WorkOrderId == id && a.Id == attId);
+        var attachments = _db.WorkOrderAttachments.Where(a => a.WorkOrderId == id);
+        if (Request.Path.StartsWithSegments("/api/pre-orders"))
+            attachments = attachments.Where(a => a.WorkOrder.InventoryItemId.HasValue);
+        var att = await attachments.FirstOrDefaultAsync(a => a.Id == attId);
         if (att is null) return BadRequest(new { detail = "Lampiran tidak ditemukan." });
         ControllerHelper.DeleteMediaFile(att.File, _env);
         _db.WorkOrderAttachments.Remove(att);
@@ -454,12 +474,12 @@ public class WorkOrdersController : ControllerBase
     [HttpGet("{id:int}/history")]
     public async Task<IActionResult> History(int id)
     {
-        if (!await _db.WorkOrders.AnyAsync(w => w.Id == id)) return NotFound();
+        if (!await PreOrderQuery().AnyAsync(w => w.Id == id)) return NotFound();
         var logs = await _db.WorkOrderLogs
             .Include(l => l.User)
             .Where(l => l.WorkOrderId == id)
             .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
-            .Select(l => new WorkOrderLogDto
+            .Select(l => new PreOrderLogDto
             {
                 Id = l.Id,
                 Action = l.Action,

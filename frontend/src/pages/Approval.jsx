@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import { fmtDate } from '../utils/format';
 import { DataTable, Pagination } from '../components/ui';
-import WorkOrderDetail from '../components/WorkOrderDetail';
+import PreOrderDetail from '../components/PreOrderDetail';
 
 const PAGE_SIZE = 10;
 
@@ -15,7 +15,8 @@ export default function Approval() {
   const [detailId, setDetailId] = useState(null);
   const [approvingId, setApprovingId] = useState(null);
   const [supplierEmailConfigured, setSupplierEmailConfigured] = useState(false);
-  const { results, count, loading, error } = useList('/work-orders/', {
+  const { results, count, loading, error } = useList('/pre-orders/', {
+    pre_order: true,
     status: 'pending_approval',
     ordering: '-created_at',
     page,
@@ -23,7 +24,7 @@ export default function Approval() {
   });
 
   useEffect(() => {
-    api.get('/work-orders/supplier-email-status/')
+    api.get('/pre-orders/supplier-email-status/')
       .then(({ data }) => setSupplierEmailConfigured(Boolean(data.configured)))
       .catch((e) => {
         setSupplierEmailConfigured(false);
@@ -34,8 +35,8 @@ export default function Approval() {
   const approve = async (request) => {
     setApprovingId(request.id);
     try {
-      await api.post(`/work-orders/${request.id}/approve/`);
-      toast.success(`PO ${request.wo_number} disetujui dan email terkirim ke supplier.`);
+      await api.post(`/pre-orders/${request.id}/approve/`);
+      toast.success(`PO ${request.po_number} disetujui dan email terkirim ke supplier.`);
       notifyChange();
     } catch (e) {
       toast.error(errMsg(e));
@@ -46,9 +47,9 @@ export default function Approval() {
 
   const columns = [
     {
-      key: 'wo_number',
+      key: 'po_number',
       header: 'Nomor PO',
-      render: (request) => <span className="font-medium">{request.wo_number}</span>,
+      render: (request) => <span className="font-medium">{request.po_number}</span>,
     },
     {
       key: 'product',
@@ -94,7 +95,7 @@ export default function Approval() {
             type="button"
             className="rounded p-1.5 text-ink-muted hover:bg-page"
             onClick={() => setDetailId(request.id)}
-            aria-label={`Lihat keterangan PO ${request.wo_number}`}
+            aria-label={`Lihat keterangan PO ${request.po_number}`}
             title="Lihat keterangan PO"
           >
             <Eye size={16} />
@@ -105,7 +106,7 @@ export default function Approval() {
               checked={false}
               disabled={approvingId !== null}
               onChange={() => approve(request)}
-              aria-label={`Approve PO ${request.wo_number}`}
+              aria-label={`Approve PO ${request.po_number}`}
               className="h-4 w-4 accent-emerald-600"
             />
             Approve
@@ -145,7 +146,7 @@ export default function Approval() {
         <Pagination page={page} pageSize={PAGE_SIZE} count={count} onChange={setPage} />
       </section>
 
-      <WorkOrderDetail workOrderId={detailId} onClose={() => setDetailId(null)} />
+      <PreOrderDetail preOrderId={detailId} onClose={() => setDetailId(null)} />
     </div>
   );
 }

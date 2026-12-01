@@ -19,7 +19,7 @@ public class SupplierEmailService(IConfiguration configuration)
         && Port is > 0 and <= 65535
         && (string.IsNullOrWhiteSpace(Username) == string.IsNullOrWhiteSpace(Password));
 
-    public async Task SendPurchaseOrderAsync(WorkOrder workOrder)
+    public async Task SendPreOrderAsync(WorkOrder preOrder)
     {
         if (!IsConfigured)
             throw new InvalidOperationException("Konfigurasi email supplier belum lengkap.");
@@ -27,12 +27,12 @@ public class SupplierEmailService(IConfiguration configuration)
         using var message = new MailMessage
         {
             From = new MailAddress(From!),
-            Subject = $"Permintaan PO {workOrder.WoNumber} - {workOrder.ProductSku}",
-            Body = BuildMessage(workOrder),
+            Subject = $"Permintaan PO {preOrder.PoNumber} - {preOrder.ProductSku}",
+            Body = BuildMessage(preOrder),
             BodyEncoding = Encoding.UTF8,
             SubjectEncoding = Encoding.UTF8
         };
-        message.To.Add(new MailAddress(workOrder.SupplierEmail));
+        message.To.Add(new MailAddress(preOrder.SupplierEmail));
 
         using var client = new SmtpClient(Host!, Port)
         {
@@ -47,23 +47,23 @@ public class SupplierEmailService(IConfiguration configuration)
         await client.SendMailAsync(message);
     }
 
-    private static string BuildMessage(WorkOrder workOrder) => $"""
+    private static string BuildMessage(WorkOrder preOrder) => $"""
         Permintaan purchase order dari Musashi WMS
 
-        Nomor PO: {workOrder.WoNumber}
-        Produk: {workOrder.ProductSku} - {workOrder.ProductName}
-        Jumlah: {workOrder.QuantityRequested}
-        Tanggal pemesanan: {workOrder.OrderDate:yyyy-MM-dd}
-        Status urgensi: {(workOrder.IsUrgent ? "Urgent" : "Normal")}
+        Nomor PO: {preOrder.PoNumber}
+        Produk: {preOrder.ProductSku} - {preOrder.ProductName}
+        Jumlah: {preOrder.QuantityRequested}
+        Tanggal pemesanan: {preOrder.OrderDate:yyyy-MM-dd}
+        Status urgensi: {(preOrder.IsUrgent ? "Urgent" : "Normal")}
 
         Estimasi lead time:
         - Pemesanan ke supplier: 1 hari
-        - Pemrosesan supplier: {workOrder.SupplierProcessingDays} hari
-        - Pengiriman ke gudang: {workOrder.ShippingDays} hari
-        - Inbound: {workOrder.InboundDays} hari
-        - Total: {workOrder.LeadTimeDays} hari
-        - Estimasi tiba di gudang: {workOrder.ExpectedArrivalDate:yyyy-MM-dd}
+        - Pemrosesan supplier: {preOrder.SupplierProcessingDays} hari
+        - Pengiriman ke gudang: {preOrder.ShippingDays} hari
+        - Inbound: {preOrder.InboundDays} hari
+        - Total: {preOrder.LeadTimeDays} hari
+        - Estimasi tiba di gudang: {preOrder.ExpectedArrivalDate:yyyy-MM-dd}
 
-        Warehouse: {workOrder.Warehouse?.Name}
+        Warehouse: {preOrder.Warehouse?.Name}
         """;
 }

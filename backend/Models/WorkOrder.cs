@@ -13,6 +13,12 @@ public class WorkOrder
     [MaxLength(20)]
     public string WoNumber { get; set; } = string.Empty;
 
+    [NotMapped]
+    public string PoNumber =>
+        InventoryItemId.HasValue && WoNumber.StartsWith("WO-", StringComparison.OrdinalIgnoreCase)
+            ? $"PO-{WoNumber[3..]}"
+            : WoNumber;
+
     [Required, MaxLength(200)]
     public string Title { get; set; } = string.Empty;
 

@@ -5,7 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import { can } from '../utils/permissions';
-import { STATUS_OPTIONS } from './WorkOrderForm';
+import { fmtDateTime } from '../utils/format';
+import { STATUS_OPTIONS } from './PreOrderForm';
 import { Modal, PriorityBadge, Spinner, StatusBadge } from './ui';
 
 function formatLocalizedDate(value, lang, includeTime = false) {
@@ -26,34 +27,34 @@ function Row({ label, children }) {
   );
 }
 
-export default function WorkOrderDetail({ workOrderId, onClose }) {
+export default function PreOrderDetail({ preOrderId, onClose }) {
   const { user } = useAuth();
   const { t, lang } = useLanguage();
   const toast = useToast();
   const fileRef = useRef(null);
-  const [wo, setWo] = useState(null);
+  const [preOrder, setPreOrder] = useState(null);
   const [logs, setLogs] = useState([]);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [a, b] = await Promise.all([api.get(`/work-orders/${workOrderId}/`), api.get(`/work-orders/${workOrderId}/history/`)]);
-      setWo(a.data);
+      const [a, b] = await Promise.all([api.get(`/pre-orders/${preOrderId}/`), api.get(`/pre-orders/${preOrderId}/history/`)]);
+      setPreOrder(a.data);
       setNotes(a.data.notes || '');
       setLogs(b.data);
     } catch (e) {
       toast.error(errMsg(e));
       onClose();
     }
-  }, [workOrderId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preOrderId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    setWo(null);
-    if (workOrderId) load();
-  }, [workOrderId, load]);
+    setPreOrder(null);
+    if (preOrderId) load();
+  }, [preOrderId, load]);
 
-  const canUpdate = wo && can(user, 'workOrderUpdate');
+  const canUpdate = preOrder && can(user, 'preOrderUpdate');
   const statusLabels = {
     open: t('statusOpen', 'Open'),
     pending_approval: t('statusPendingApproval', 'Pending approval'),
@@ -66,7 +67,7 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
   };
 
   const availableStatusOptions = STATUS_OPTIONS.filter(
-    (opt) => wo?.status === 'pending_approval'
+    (opt) => preOrder?.status === 'pending_approval'
       ? opt.value === 'pending_approval'
       : opt.value !== 'approved'
   ).map((opt) => ({ ...opt, label: statusLabels[opt.value] || opt.label }));
@@ -74,7 +75,7 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
   const patch = async (data, okMsg) => {
     setBusy(true);
     try {
-      await api.patch(`/work-orders/${wo.id}/`, data);
+      await api.patch(`/pre-orders/${preOrder.id}/`, data);
       toast.success(okMsg);
       notifyChange();
       await load();
@@ -92,7 +93,7 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
     fd.append('file', file);
     setBusy(true);
     try {
-      await api.post(`/work-orders/${wo.id}/attachments/`, fd);
+      await api.post(`/pre-orders/${preOrder.id}/attachments/`, fd);
       toast.success(t('attachmentUploaded', 'Attachment uploaded.'));
       await load();
     } catch (err) {
@@ -105,7 +106,7 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
 
   const removeAtt = async (id) => {
     try {
-      await api.delete(`/work-orders/${wo.id}/attachments/${id}/`);
+      await api.delete(`/pre-orders/${preOrder.id}/attachments/${id}/`);
       await load();
     } catch (err) {
       toast.error(errMsg(err));
@@ -113,56 +114,56 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
   };
 
   return (
-    <Modal open={!!workOrderId} onClose={onClose} size="lg" title={wo ? `${wo.wo_number} - ${wo.title}` : t('requestPoTitle', 'Request PO')}>
-      {!wo ? (
+    <Modal open={!!preOrderId} onClose={onClose} size="lg" title={preOrder ? `${preOrder.po_number} - ${preOrder.title}` : t('requestPoTitle', 'Request PO')}>
+      {!preOrder ? (
         <div className="flex justify-center py-10">
           <Spinner />
         </div>
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <Row label={t('status', 'Status')}><StatusBadge status={wo.status} label={statusLabels[wo.status]} /></Row>
-            <Row label={t('priority', 'Priority')}><PriorityBadge priority={wo.priority} label={t(`priority${wo.priority[0].toUpperCase()}${wo.priority.slice(1)}`, wo.priority)} /></Row>
-            <Row label={t('requestType', 'Request type')}><span className="capitalize">{t(wo.wo_type, wo.wo_type)}</span></Row>
-            <Row label={t('quantity', 'Quantity')}>{wo.quantity}</Row>
-            <Row label={t('product', 'Product')}>{wo.product_sku && `${wo.product_sku} - ${wo.product_name}`}</Row>
-            <Row label={t('supplier', 'Supplier')}>{wo.supplier_email}</Row>
-            <Row label={t('orderDate', 'Order date')}>{formatLocalizedDate(wo.order_date, lang)}</Row>
-            <Row label={t('urgency', 'Urgency')}>{wo.is_urgent ? t('urgent', 'Urgent') : t('normal', 'Normal')}</Row>
-            <Row label={t('supplierProcessingDays', 'Supplier processing (days)')}>{`${wo.supplier_processing_days} ${t('daysWord', 'days')}`}</Row>
-            <Row label={t('shippingDays', 'Shipping to warehouse (days)')}>{`${wo.shipping_days} ${t('daysWord', 'days')}`}</Row>
-            <Row label={t('inboundDays', 'Inbound processing (days)')}>{`${wo.inbound_days} ${t('daysWord', 'days')}`}</Row>
-            <Row label={t('leadTimeLabel', 'Lead time')}>{`${wo.lead_time_days} ${t('daysWord', 'days')}`}</Row>
-            <Row label={t('expectedArrivalDate', 'Estimated arrival')}>{formatLocalizedDate(wo.expected_arrival_date, lang)}</Row>
-            <Row label={t('asset', 'Asset')}>{wo.asset_name && `${wo.asset_code} - ${wo.asset_name}`}</Row>
-            <Row label={t('zone', 'Zone')}>{wo.zone_name}</Row>
-            <Row label={t('dueDate', 'Due date')}>{formatLocalizedDate(wo.due_date, lang)}</Row>
-            <Row label={t('assignedTo', 'Assigned to')}>{wo.assigned_to_name}</Row>
-            <Row label={t('createdBy', 'Created by')}>{wo.created_by_name}</Row>
-            <Row label={t('completedAt', 'Completed')}>{wo.completed_at ? formatLocalizedDate(wo.completed_at, lang, true) : null}</Row>
-            <Row label={t('emailSentAt', 'Supplier email sent')}>{wo.supplier_email_sent_at ? formatLocalizedDate(wo.supplier_email_sent_at, lang, true) : null}</Row>
+            <Row label={t('status', 'Status')}><StatusBadge status={preOrder.status} label={statusLabels[preOrder.status]} /></Row>
+            <Row label={t('priority', 'Priority')}><PriorityBadge priority={preOrder.priority} label={t(`priority${preOrder.priority[0].toUpperCase()}${preOrder.priority.slice(1)}`, preOrder.priority)} /></Row>
+            <Row label={t('requestType', 'Request type')}><span className="capitalize">{t(preOrder.wo_type, preOrder.wo_type)}</span></Row>
+            <Row label={t('quantity', 'Quantity')}>{preOrder.quantity}</Row>
+            <Row label={t('product', 'Product')}>{preOrder.product_sku && `${preOrder.product_sku} - ${preOrder.product_name}`}</Row>
+            <Row label={t('supplier', 'Supplier')}>{preOrder.supplier_email}</Row>
+            <Row label={t('orderDate', 'Order date')}>{formatLocalizedDate(preOrder.order_date, lang)}</Row>
+            <Row label={t('urgency', 'Urgency')}>{preOrder.is_urgent ? t('urgent', 'Urgent') : t('normal', 'Normal')}</Row>
+            <Row label={t('supplierProcessingDays', 'Supplier processing (days)')}>{`${preOrder.supplier_processing_days} ${t('daysWord', 'days')}`}</Row>
+            <Row label={t('shippingDays', 'Shipping to warehouse (days)')}>{`${preOrder.shipping_days} ${t('daysWord', 'days')}`}</Row>
+            <Row label={t('inboundDays', 'Inbound processing (days)')}>{`${preOrder.inbound_days} ${t('daysWord', 'days')}`}</Row>
+            <Row label={t('leadTimeLabel', 'Lead time')}>{`${preOrder.lead_time_days} ${t('daysWord', 'days')}`}</Row>
+            <Row label={t('expectedArrivalDate', 'Estimated arrival')}>{formatLocalizedDate(preOrder.expected_arrival_date, lang)}</Row>
+            <Row label={t('asset', 'Asset')}>{preOrder.asset_name && `${preOrder.asset_code} - ${preOrder.asset_name}`}</Row>
+            <Row label={t('zone', 'Zone')}>{preOrder.zone_name}</Row>
+            <Row label={t('dueDate', 'Due date')}>{formatLocalizedDate(preOrder.due_date, lang)}</Row>
+            <Row label={t('assignedTo', 'Assigned to')}>{preOrder.assigned_to_name}</Row>
+            <Row label={t('createdBy', 'Created by')}>{preOrder.created_by_name}</Row>
+            <Row label={t('completedAt', 'Completed')}>{preOrder.completed_at ? formatLocalizedDate(preOrder.completed_at, lang, true) : null}</Row>
+            <Row label={t('emailSentAt', 'Supplier email sent')}>{preOrder.supplier_email_sent_at ? formatLocalizedDate(preOrder.supplier_email_sent_at, lang, true) : null}</Row>
           </div>
-          {wo.description && <Row label={t('description', 'Description')}>{wo.description}</Row>}
+          {preOrder.description && <Row label={t('description', 'Description')}>{preOrder.description}</Row>}
 
           {canUpdate && (
             <div className="rounded-lg bg-page p-4">
               <p className="mb-3 text-sm font-semibold">{t('updateRequestPo', 'Update Request PO')}</p>
               <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-                <select className="input" value={wo.status} disabled={busy} onChange={(e) => patch({ status: e.target.value }, t('statusUpdated', 'Request PO status updated.'))}>
+                <select className="input" value={preOrder.status} disabled={busy} onChange={(e) => patch({ status: e.target.value }, t('statusUpdated', 'Request PO status updated.'))}>
                   {availableStatusOptions.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
                 <div className="flex gap-2">
                   <textarea className="input min-h-[40px] flex-1" placeholder={t('notesPlaceholder', 'Request PO notes...')} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                  <button className="btn-primary self-start" disabled={busy || notes === (wo.notes || '')} onClick={() => patch({ notes }, t('notesSaved', 'Notes saved.'))}>
+                  <button className="btn-primary self-start" disabled={busy || notes === (preOrder.notes || '')} onClick={() => patch({ notes }, t('notesSaved', 'Notes saved.'))}>
                     {t('save', 'Save')}
                   </button>
                 </div>
               </div>
             </div>
           )}
-          {!canUpdate && wo.notes && <Row label={t('notes', 'Notes')}>{wo.notes}</Row>}
+          {!canUpdate && preOrder.notes && <Row label={t('notes', 'Notes')}>{preOrder.notes}</Row>}
 
           <div>
             <div className="mb-2 flex items-center justify-between">
@@ -176,11 +177,11 @@ export default function WorkOrderDetail({ workOrderId, onClose }) {
                 </>
               )}
             </div>
-            {wo.attachments.length === 0 ? (
+            {preOrder.attachments.length === 0 ? (
               <p className="text-sm text-ink-muted">{t('noAttachments', 'No attachments yet.')}</p>
             ) : (
               <ul className="divide-y divide-ink-line rounded-lg border border-ink-line">
-                {wo.attachments.map((a) => (
+                {preOrder.attachments.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                     <FileText size={16} className="text-ink-muted" />
                     <a href={a.file} target="_blank" rel="noreferrer" className="flex-1 truncate text-brand-600 hover:underline">

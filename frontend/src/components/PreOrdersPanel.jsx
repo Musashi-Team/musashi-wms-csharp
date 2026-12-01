@@ -9,8 +9,8 @@ import { useToast } from '../context/ToastContext';
 import useList from '../hooks/useList';
 import { can } from '../utils/permissions';
 import { ConfirmDialog, DataTable, FilterDropdown, Pagination, PriorityBadge, SearchInput, StatusBadge } from './ui';
-import WorkOrderDetail from './WorkOrderDetail';
-import WorkOrderForm, { PRIORITY_OPTIONS, STATUS_OPTIONS } from './WorkOrderForm';
+import PreOrderDetail from './PreOrderDetail';
+import PreOrderForm, { PRIORITY_OPTIONS, STATUS_OPTIONS } from './PreOrderForm';
 
 function formatDueDate(value, lang) {
   if (!value) return '-';
@@ -25,7 +25,7 @@ function formatDueDate(value, lang) {
  * compact=true  -> versi dashboard ("Priority Request PO", hanya PO aktif, 5 baris)
  * compact=false -> halaman Request PO (semua fitur CRUD)
  */
-export default function WorkOrdersPanel({ compact = false, counts }) {
+export default function PreOrdersPanel({ compact = false, counts }) {
   const { user } = useAuth();
   const { warehouseId } = useFacility();
   const { t, lang } = useLanguage();
@@ -53,7 +53,8 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   }, [urlSearch, compact]);
 
   const pageSize = compact ? 5 : 10;
-  const { results, count, loading, error } = useList('/work-orders/', {
+  const { results, count, loading, error } = useList('/pre-orders/', {
+    pre_order: true,
     warehouse: warehouseId,
     search,
     status: tab === 'overdue' ? 'overdue' : status,
@@ -65,8 +66,8 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
     page_size: pageSize,
   });
 
-  const canCreate = can(user, 'workOrderCreate');
-  const canManage = can(user, 'workOrderUpdate');
+  const canCreate = can(user, 'preOrderCreate');
+  const canManage = can(user, 'preOrderUpdate');
   const statusLabels = {
     open: t('statusOpen', 'Open'),
     pending_approval: t('statusPendingApproval', 'Pending approval'),
@@ -97,8 +98,8 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   const confirmDelete = async () => {
     setBusy(true);
     try {
-      await api.delete(`/work-orders/${deleting.id}/`);
-      toast.success(t('requestPoDeleted', 'Request PO {number} deleted.').replace('{number}', deleting.wo_number));
+      await api.delete(`/pre-orders/${deleting.id}/`);
+      toast.success(t('requestPoDeleted', 'Request PO {number} deleted.').replace('{number}', deleting.po_number));
       setDeleting(null);
       notifyChange();
     } catch (e) {
@@ -115,16 +116,16 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   );
 
   const columns = [
-    { key: 'wo_number', header: compact ? t('requestPoAsset', 'Request PO / Asset') : t('poId', 'PO ID'), render: (r) => (
+    { key: 'po_number', header: compact ? t('requestPoAsset', 'Request PO / Asset') : t('poId', 'PO ID'), render: (r) => (
       compact ? (
         <div className="flex items-center gap-3">
-          <span className="w-14 shrink-0 text-xs text-ink-muted">{r.wo_number}</span>
+          <span className="w-14 shrink-0 text-xs text-ink-muted">{r.po_number}</span>
           <div>
             <p className="font-medium">{r.title}</p>
             <p className="text-xs text-ink-muted">{r.product_sku ? `${r.product_sku} - ${r.product_name}` : r.asset_name || `${t('quantityPrefix', 'Quantity:')} ${r.quantity}`}</p>
           </div>
         </div>
-      ) : <span className="text-xs font-medium">{r.wo_number}</span>
+      ) : <span className="text-xs font-medium">{r.po_number}</span>
     ) },
     ...(compact ? [] : [{ key: 'title', header: t('requestPoAsset', 'Request PO / Asset'), render: (r) => (
       <div>
@@ -166,7 +167,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
   const statusOptions = STATUS_OPTIONS.map((option) => ({ ...option, label: statusLabels[option.value] || option.label }));
   const priorityOptions = PRIORITY_OPTIONS.map((option) => ({ ...option, label: priorityLabels[option.value] || option.label }));
   const confirmDeleteMessage = t('confirmDeleteRequestPo', 'Delete Request PO {number} - {title}? This action cannot be undone.')
-    .replace('{number}', deleting?.wo_number || '')
+    .replace('{number}', deleting?.po_number || '')
     .replace('{title}', deleting?.title || '');
 
   return (
@@ -185,7 +186,7 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
             ))}
           </div>
           {compact ? (
-            <Link to="/work-orders" className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
+            <Link to="/pre-orders" className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">
               {t('viewAllRequestPo', 'View all Request PO')} <ArrowRight size={14} />
             </Link>
           ) : (
@@ -217,8 +218,8 @@ export default function WorkOrdersPanel({ compact = false, counts }) {
         }}
       />
 
-      <WorkOrderDetail workOrderId={detailId} onClose={() => setDetailId(null)} />
-      <WorkOrderForm open={editing !== undefined} workOrder={editing} onClose={() => setEditing(undefined)} />
+      <PreOrderDetail preOrderId={detailId} onClose={() => setDetailId(null)} />
+      <PreOrderForm open={editing !== undefined} preOrder={editing} onClose={() => setEditing(undefined)} />
       <ConfirmDialog
         open={!!deleting}
         title={t('confirm', 'Confirm')}

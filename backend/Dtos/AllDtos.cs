@@ -266,8 +266,8 @@ public class MaintenanceHistoryCreateRequest
     public string? Notes { get; set; }
 }
 
-// ---- Work Orders ----
-public class WorkOrderAttachmentDto
+// ---- Pre-orders ----
+public class PreOrderAttachmentDto
 {
     public int Id { get; set; }
     public string File { get; set; } = string.Empty;
@@ -276,7 +276,7 @@ public class WorkOrderAttachmentDto
     public DateTime CreatedAt { get; set; }
 }
 
-public class WorkOrderLogDto
+public class PreOrderLogDto
 {
     public int Id { get; set; }
     public string Action { get; set; } = string.Empty;
@@ -285,10 +285,11 @@ public class WorkOrderLogDto
     public DateTime CreatedAt { get; set; }
 }
 
-public class WorkOrderDto
+public class PreOrderDto
 {
     public int Id { get; set; }
     public string WoNumber { get; set; } = string.Empty;
+    public string PoNumber { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public int? Asset { get; set; }
@@ -323,10 +324,10 @@ public class WorkOrderDto
     public string Notes { get; set; } = string.Empty;
     public DateTime? CompletedAt { get; set; }
     public DateTime CreatedAt { get; set; }
-    public List<WorkOrderAttachmentDto> Attachments { get; set; } = [];
+    public List<PreOrderAttachmentDto> Attachments { get; set; } = [];
 }
 
-public class WorkOrderWriteRequest
+public class PreOrderWriteRequest
 {
     public string? Title { get; set; }
     public string? Description { get; set; }
