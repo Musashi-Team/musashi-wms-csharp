@@ -11,6 +11,15 @@ public class MaintenancePlan
     [Required, MaxLength(200)]
     public string Title { get; set; } = string.Empty;
 
+    [MaxLength(50)]
+    public string MachineNumber { get; set; } = string.Empty;
+    [MaxLength(160)]
+    public string MachineName { get; set; } = string.Empty;
+    [MaxLength(20)]
+    public string Factory { get; set; } = string.Empty;
+    [MaxLength(20)]
+    public string ExecutionStatus { get; set; } = "scheduled";
+
     [Required, MaxLength(12)]
     public string PlanType { get; set; } = "preventive";
 
@@ -33,11 +42,13 @@ public class MaintenancePlan
     public User? AssignedTo { get; set; }
 
     public int ReminderDays { get; set; } = 3;
+    public DateTime? ScheduledAt { get; set; }
     public string Description { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public List<MaintenanceHistory> Histories { get; set; } = [];
+    public List<MaintenancePlanMaterial> Materials { get; set; } = [];
 
     public static DateOnly? AdvanceDate(DateOnly value, string frequency) => frequency switch
     {
@@ -70,6 +81,23 @@ public class MaintenancePlan
         "corrective" => "Corrective",
         _ => t
     };
+}
+
+[Table("maintenance_plan_materials")]
+public class MaintenancePlanMaterial
+{
+    public int Id { get; set; }
+    public int PlanId { get; set; }
+    public MaintenancePlan Plan { get; set; } = null!;
+    public int InventoryItemId { get; set; }
+    public InventoryItem InventoryItem { get; set; } = null!;
+    public int QuantityRequired { get; set; }
+    public int AllocatedQuantity { get; set; }
+    public int ReceivedQuantity { get; set; }
+    [MaxLength(30)]
+    public string MaterialStatus { get; set; } = "pending_allocation";
+    public bool IsAllocated { get; set; }
+    public List<PurchaseRequest> PurchaseRequests { get; set; } = [];
 }
 
 [Table("maintenance_histories")]

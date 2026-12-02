@@ -146,6 +146,10 @@ public class PurchaseRequest
     public StockRequest? StockRequest { get; set; }
     public int? StockRequestItemId { get; set; }
     public StockRequestItem? StockRequestItem { get; set; }
+    public int? MaintenancePlanId { get; set; }
+    public MaintenancePlan? MaintenancePlan { get; set; }
+    public int? MaintenancePlanMaterialId { get; set; }
+    public MaintenancePlanMaterial? MaintenancePlanMaterial { get; set; }
     [Required, MaxLength(20)]
     public string RequestType { get; set; } = "spb_based";
 

@@ -32,7 +32,7 @@ public static class DtoMapper
         Message = n.Message,
         Level = n.Level,
         IsRead = n.IsRead,
-        CanDelete = n.UserId.HasValue,
+        CanDelete = !n.IsDeleted,
         CreatedAt = n.CreatedAt,
         Warehouse = n.WarehouseId,
         RelatedEntityType = n.RelatedEntityType,
@@ -192,6 +192,17 @@ public static class DtoMapper
     {
         Id = p.Id,
         Title = p.Title,
+        MachineNumber = p.MachineNumber,
+        MachineName = p.MachineName,
+        Factory = p.Factory,
+        ExecutionStatus = p.ExecutionStatus,
+        ExecutionStatusDisplay = p.ExecutionStatus switch
+        {
+            "in_progress" => "In Progress",
+            "completed" => "Completed",
+            "cancelled" => "Cancelled",
+            _ => "Scheduled"
+        },
         PlanType = p.PlanType,
         PlanTypeDisplay = MaintenancePlan.GetPlanTypeDisplay(p.PlanType),
         Asset = p.AssetId,
@@ -207,7 +218,26 @@ public static class DtoMapper
         AssignedTo = p.AssignedToId,
         AssignedToName = p.AssignedTo?.DisplayName,
         ReminderDays = p.ReminderDays,
+        ScheduledAt = p.ScheduledAt,
         Description = p.Description,
+        Materials = p.Materials.Select(m => new MaintenancePlanMaterialDto
+        {
+            Id = m.Id,
+            InventoryItem = m.InventoryItemId,
+            ItemName = m.InventoryItem?.Name ?? string.Empty,
+            ItemSku = m.InventoryItem?.Sku ?? string.Empty,
+            Unit = m.InventoryItem?.Unit ?? "pcs",
+            AvailableQuantity = m.InventoryItem?.Quantity ?? 0,
+            QuantityRequired = m.QuantityRequired,
+            AllocatedQuantity = m.AllocatedQuantity,
+            ReceivedQuantity = m.ReceivedQuantity,
+            ShortageQuantity = Math.Max(0, m.QuantityRequired - m.AllocatedQuantity - m.ReceivedQuantity),
+            MaterialStatus = m.MaterialStatus,
+            PurchaseRequest = m.PurchaseRequests.FirstOrDefault()?.Id,
+            PurchaseRequestNumber = m.PurchaseRequests.FirstOrDefault()?.RequestNumber,
+            PurchaseRequestStatus = m.PurchaseRequests.FirstOrDefault()?.Status,
+            PurchaseOrderNumber = m.PurchaseRequests.FirstOrDefault(p => p.PurchaseOrderPdf != null)?.RequestNumber
+        }).ToList(),
         IsActive = p.IsActive,
         CreatedAt = p.CreatedAt,
         DaysLeft = daysLeft

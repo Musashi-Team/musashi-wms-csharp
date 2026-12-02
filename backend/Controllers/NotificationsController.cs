@@ -17,7 +17,7 @@ public class NotificationsController : ControllerBase
     private IQueryable<Models.Notification> BaseQuery(int? warehouse)
     {
         var userId = ControllerHelper.GetUserId(User);
-        var q = _db.Notifications.Where(n => n.UserId == userId || n.UserId == null);
+        var q = _db.Notifications.Where(n => !n.IsDeleted && (n.UserId == userId || n.UserId == null));
         if (warehouse.HasValue)
             q = q.Where(n => n.WarehouseId == warehouse.Value || n.WarehouseId == null);
         return q;
@@ -68,10 +68,11 @@ public class NotificationsController : ControllerBase
     {
         var userId = ControllerHelper.GetUserId(User);
         var notification = await _db.Notifications
-            .FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId);
+            .FirstOrDefaultAsync(n => n.Id == id && !n.IsDeleted
+                && (n.UserId == userId || n.UserId == null));
         if (notification is null) return NotFound();
-
-        _db.Notifications.Remove(notification);
+        notification.IsDeleted = true;
+        notification.IsDismissed = true;
         await _db.SaveChangesAsync();
         return NoContent();
     }
@@ -80,9 +81,17 @@ public class NotificationsController : ControllerBase
     public async Task<IActionResult> ClearAll()
     {
         var userId = ControllerHelper.GetUserId(User);
-        var ownedNotifications = _db.Notifications.Where(n => n.UserId == userId);
+        var ownedNotifications = _db.Notifications.Where(n => !n.IsDeleted
+            && (n.UserId == userId || n.UserId == null));
         var unreadDeletedCount = await ownedNotifications.CountAsync(n => !n.IsRead);
-        var deletedCount = await ownedNotifications.ExecuteDeleteAsync();
+        var notifications = await ownedNotifications.ToListAsync();
+        foreach (var notification in notifications)
+        {
+            notification.IsDeleted = true;
+            notification.IsDismissed = true;
+        }
+        await _db.SaveChangesAsync();
+        var deletedCount = notifications.Count;
         return Ok(new { deleted_count = deletedCount, unread_deleted_count = unreadDeletedCount });
     }
 }

@@ -19,6 +19,7 @@ public class WmsDbContext : DbContext
     public DbSet<StockRuleAudit> StockRuleAudits => Set<StockRuleAudit>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<MaintenancePlan> MaintenancePlans => Set<MaintenancePlan>();
+    public DbSet<MaintenancePlanMaterial> MaintenancePlanMaterials => Set<MaintenancePlanMaterial>();
     public DbSet<MaintenanceHistory> MaintenanceHistories => Set<MaintenanceHistory>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<WorkOrderAttachment> WorkOrderAttachments => Set<WorkOrderAttachment>();
@@ -108,6 +109,19 @@ public class WmsDbContext : DbContext
             e.HasOne(p => p.Asset).WithMany(a => a.MaintenancePlans).HasForeignKey(p => p.AssetId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(p => p.Warehouse).WithMany(w => w.MaintenancePlans).HasForeignKey(p => p.WarehouseId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(p => p.AssignedTo).WithMany().HasForeignKey(p => p.AssignedToId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<MaintenancePlanMaterial>(e =>
+        {
+            e.HasIndex(m => new { m.PlanId, m.InventoryItemId }).IsUnique();
+            e.HasOne(m => m.Plan).WithMany(p => p.Materials).HasForeignKey(m => m.PlanId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.InventoryItem).WithMany().HasForeignKey(m => m.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseRequest>(e =>
+        {
+            e.HasOne(p => p.MaintenancePlan).WithMany().HasForeignKey(p => p.MaintenancePlanId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(p => p.MaintenancePlanMaterial).WithMany(m => m.PurchaseRequests).HasForeignKey(p => p.MaintenancePlanMaterialId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<MaintenanceHistory>(e =>

@@ -82,6 +82,7 @@ builder.Services.AddScoped<ExternalJsonDataService>();
 builder.Services.AddScoped<SupplierEmailService>();
 builder.Services.AddScoped<PurchaseOrderDocumentService>();
 builder.Services.AddSingleton<ExternalApiDataStore>();
+builder.Services.AddHostedService<MaintenanceReminderBackgroundService>();
 
 // Swagger / OpenAPI at /api/docs/ and /api/schema/
 builder.Services.AddEndpointsApiExplorer();
@@ -126,6 +127,7 @@ using (var scope = app.Services.CreateScope())
     await PlantSchemaMigration.MigrateAsync(db);
     await PlantHierarchyMigration.MigrateAsync(db);
     await WorkflowSchemaMigration.ApplyAsync(db);
+    await MaintenanceSchemaMigration.ApplyAsync(db);
     await SeedData.SeedAsync(db, hasher, reset: resetSeed);
 
     var externalDataStore = scope.ServiceProvider.GetRequiredService<ExternalApiDataStore>();

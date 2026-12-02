@@ -75,9 +75,47 @@ public class WmsBusinessService
         if (overdue > 0)
             await OncePerDay($"{overdue} work order overdue", "Segera tindak lanjuti pekerjaan yang terlambat.", "danger");
 
-        var low = await _db.InventoryItems.CountAsync(i => i.WarehouseId == warehouseId && i.Quantity <= i.ReorderLevel);
-        if (low > 0)
-            await OncePerDay($"{low} item mencapai re-order level", "Lakukan pemesanan ulang stok.", "warning");
+        var lowItems = await _db.InventoryItems
+            .Where(i => i.WarehouseId == warehouseId && i.StockRuleEnabled && i.ReorderLevel > 0 && i.Quantity <= i.ReorderLevel)
+            .ToListAsync();
+        foreach (var item in lowItems)
+        {
+            var key = $"reorder:{warehouseId}:{item.Id}";
+            var existing = await _db.Notifications
+                .Where(n => n.DedupKey == key)
+                .OrderByDescending(n => n.CreatedAt)
+                .FirstOrDefaultAsync();
+            if (existing is null || (existing.IsDeleted && !existing.IsDismissed))
+            {
+                _db.Notifications.Add(new Notification
+                {
+                    WarehouseId = warehouseId,
+                    Title = "Reorder Level",
+                    Message = $"{item.Name} ({item.Sku}) mencapai reorder level. Stok tersedia: {item.Quantity}.",
+                    Level = "warning",
+                    IsRead = false,
+                    RelatedEntityType = "inventory_item",
+                    RelatedEntityId = item.Id,
+                    TargetUrl = "/inventory",
+                    DedupKey = key,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+        }
+
+        var lowIds = lowItems.Select(i => i.Id).ToHashSet();
+        var activeReorderNotifications = await _db.Notifications
+            .Where(n => n.WarehouseId == warehouseId
+                && n.DedupKey != null
+                && n.DedupKey.StartsWith($"reorder:{warehouseId}:")
+                && !n.IsDeleted)
+            .ToListAsync();
+        foreach (var notification in activeReorderNotifications)
+        {
+            var itemIdText = notification.DedupKey!.Split(':').LastOrDefault();
+            if (int.TryParse(itemIdText, out var itemId) && !lowIds.Contains(itemId))
+                notification.IsDeleted = true;
+        }
 
         var soonLimit = today.AddDays(3);
         var soon = await _db.MaintenancePlans.CountAsync(p => p.WarehouseId == warehouseId && p.IsActive && p.NextDate <= soonLimit);

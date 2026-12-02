@@ -209,6 +209,11 @@ public class MaintenancePlanDto
 {
     public int Id { get; set; }
     public string Title { get; set; } = string.Empty;
+    public string MachineNumber { get; set; } = string.Empty;
+    public string MachineName { get; set; } = string.Empty;
+    public string Factory { get; set; } = string.Empty;
+    public string ExecutionStatus { get; set; } = "scheduled";
+    public string ExecutionStatusDisplay { get; set; } = "Scheduled";
     public string PlanType { get; set; } = string.Empty;
     public string PlanTypeDisplay { get; set; } = string.Empty;
     public int? Asset { get; set; }
@@ -224,7 +229,9 @@ public class MaintenancePlanDto
     public int? AssignedTo { get; set; }
     public string? AssignedToName { get; set; }
     public int ReminderDays { get; set; }
+    public DateTime? ScheduledAt { get; set; }
     public string Description { get; set; } = string.Empty;
+    public List<MaintenancePlanMaterialDto> Materials { get; set; } = [];
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -234,6 +241,10 @@ public class MaintenancePlanDto
 public class MaintenancePlanWriteRequest
 {
     public string? Title { get; set; }
+    public string? MachineNumber { get; set; }
+    public string? MachineName { get; set; }
+    public string? Factory { get; set; }
+    public string? ExecutionStatus { get; set; }
     public string? PlanType { get; set; }
     public int? Asset { get; set; }
     public int? Warehouse { get; set; }
@@ -242,8 +253,45 @@ public class MaintenancePlanWriteRequest
     public string? Priority { get; set; }
     public int? AssignedTo { get; set; }
     public int? ReminderDays { get; set; }
+    public DateTime? ScheduledAt { get; set; }
     public string? Description { get; set; }
     public bool? IsActive { get; set; }
+    public List<MaintenancePlanMaterialRequest>? Materials { get; set; }
+}
+
+public class MaintenancePlanMaterialDto
+{
+    public int Id { get; set; }
+    public int InventoryItem { get; set; }
+    public string ItemName { get; set; } = string.Empty;
+    public string ItemSku { get; set; } = string.Empty;
+    public string Unit { get; set; } = "pcs";
+    public int AvailableQuantity { get; set; }
+    public int QuantityRequired { get; set; }
+    public int AllocatedQuantity { get; set; }
+    public int ReceivedQuantity { get; set; }
+    public int ShortageQuantity { get; set; }
+    public string MaterialStatus { get; set; } = "pending_allocation";
+    public int? PurchaseRequest { get; set; }
+    public string? PurchaseRequestNumber { get; set; }
+    public string? PurchaseRequestStatus { get; set; }
+    public string? PurchaseOrderNumber { get; set; }
+}
+
+public class MaintenancePlanMaterialRequest
+{
+    public int InventoryItem { get; set; }
+    public int QuantityRequired { get; set; }
+}
+
+public class MaintenanceStatusRequest
+{
+    public string Status { get; set; } = "scheduled";
+}
+
+public class MaintenancePrRequestRequest
+{
+    public string? Reason { get; set; }
 }
 
 public class MaintenanceHistoryDto

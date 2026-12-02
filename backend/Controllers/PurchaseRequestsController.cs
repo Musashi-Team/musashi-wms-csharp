@@ -291,6 +291,13 @@ public class PurchaseRequestsController(
         }
         else if (request.Lines.Count == 0)
             return Conflict(new { detail = "Detail barang Purchase Request tidak ditemukan." });
+        if (request.MaintenancePlanMaterialId.HasValue)
+        {
+            var maintenanceMaterial = await db.MaintenancePlanMaterials
+                .FirstOrDefaultAsync(m => m.Id == request.MaintenancePlanMaterialId.Value);
+            if (maintenanceMaterial is not null)
+                maintenanceMaterial.MaterialStatus = "pr_approved";
+        }
         var purchaseOrderPdf = purchaseOrderDocument.Generate(request);
         request.PurchaseOrderPdf = purchaseOrderPdf;
         request.DocumentSha256 = PurchaseOrderDocumentService.CalculateSha256(purchaseOrderPdf);
@@ -430,6 +437,61 @@ public class PurchaseRequestsController(
         if (request is null) return NotFound();
         if (request.Status != WorkflowStatuses.Approved || request.EmailStatus != "sent")
             return Conflict(new { detail = "Purchase Request harus disetujui dan email supplier berhasil dikirim sebelum penerimaan." });
+
+        if (request.RequestType == "maintenance"
+            && request.MaintenancePlanId.HasValue
+            && request.MaintenancePlanMaterialId.HasValue)
+        {
+            var claimMaintenance = await db.PurchaseRequests
+                .Where(p => p.Id == id && p.Status == WorkflowStatuses.Approved && p.EmailStatus == "sent")
+                .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.Status, WorkflowStatuses.Receiving));
+            if (claimMaintenance == 0)
+                return Conflict(new { detail = "Purchase Request telah diproses atau statusnya telah berubah." });
+
+            var receivedQuantity = request.RequestedQuantity;
+            var item = await db.InventoryItems.FirstOrDefaultAsync(i =>
+                i.Id == request.ItemId && i.WarehouseId == request.WarehouseId);
+            if (item is null)
+                return Conflict(new { detail = "Item persediaan untuk Maintenance Plan tidak tersedia." });
+            if ((long)item.Quantity + receivedQuantity > int.MaxValue)
+                return Conflict(new { detail = "Jumlah stok melebihi batas sistem." });
+
+            item.Quantity += receivedQuantity;
+            item.UpdatedAt = DateTime.UtcNow;
+            db.StockMovements.Add(new StockMovement
+            {
+                ItemId = item.Id,
+                MovementType = "in",
+                Quantity = receivedQuantity,
+                Change = receivedQuantity,
+                BalanceAfter = item.Quantity,
+                Reference = request.RequestNumber,
+                Notes = $"Penerimaan barang untuk Maintenance Plan #{request.MaintenancePlanId}.",
+                CreatedById = user.Id,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            var material = await db.MaintenancePlanMaterials
+                .FirstOrDefaultAsync(m => m.Id == request.MaintenancePlanMaterialId.Value);
+            if (material is not null)
+            {
+                material.ReceivedQuantity += receivedQuantity;
+                var maintenanceRemaining = material.QuantityRequired - material.AllocatedQuantity - material.ReceivedQuantity;
+                material.MaterialStatus = maintenanceRemaining <= 0 ? "fully_allocated" : "partially_received";
+            }
+            request.Status = WorkflowStatuses.Received;
+            request.ReceivedAt = DateTime.UtcNow;
+            request.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+
+            await NotifyUserAsync(request.RequestedById, request.WarehouseId,
+                "Material Maintenance diterima",
+                $"{request.RequestNumber}: {receivedQuantity} {request.Unit} {request.ItemName} telah diterima.",
+                "success", "maintenance_plan", request.MaintenancePlanId, "/maintenance");
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Ok(await LoadDtoAsync(id));
+        }
 
         if (request.RequestType == "stock_reorder")
         {
@@ -624,6 +686,13 @@ public class PurchaseRequestsController(
             await supplierEmail.SendPurchaseRequestAsync(request, request.PurchaseOrderPdf);
             var sentAt = DateTime.UtcNow;
             request.EmailStatus = "sent";
+            if (request.MaintenancePlanMaterialId.HasValue)
+            {
+                var maintenanceMaterial = await db.MaintenancePlanMaterials
+                    .FirstOrDefaultAsync(m => m.Id == request.MaintenancePlanMaterialId.Value);
+                if (maintenanceMaterial is not null)
+                    maintenanceMaterial.MaterialStatus = "po_created";
+            }
             request.EmailError = string.Empty;
             request.EmailSentAt = sentAt;
             request.UpdatedAt = sentAt;

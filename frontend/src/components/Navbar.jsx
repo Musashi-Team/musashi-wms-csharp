@@ -178,7 +178,7 @@ function Notifications({ t }) {
                   onClick={() => markOne(n)}
                   className="flex min-w-0 flex-1 cursor-pointer gap-3 px-2 py-3 text-left"
                 >
-                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${LEVEL_DOT[n.level] || 'bg-gray-400'}`} />
+                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.related_entity_type === 'maintenance_plan' ? 'ring-2 ring-violet-400 ring-offset-1 bg-violet-600' : n.related_entity_type === 'inventory_item' ? 'ring-1 ring-amber-500 bg-amber-400' : LEVEL_DOT[n.level] || 'bg-gray-400'}`} />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-ink">{n.title}</span>
                     {n.message && <span className="block break-words text-xs text-ink-soft">{n.message}</span>}

@@ -84,6 +84,10 @@ public class Notification
     public int? RelatedEntityId { get; set; }
     [MaxLength(300)]
     public string? TargetUrl { get; set; }
+    [MaxLength(100)]
+    public string? DedupKey { get; set; }
+    public bool IsDeleted { get; set; } = false;
+    public bool IsDismissed { get; set; } = false;
 }
 
 [Table("refresh_tokens")]
